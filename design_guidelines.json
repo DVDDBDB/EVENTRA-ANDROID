@@ -1,0 +1,166 @@
+{
+  "app_name": "TickerAI",
+  "personality": "5 Brutalist Mobile",
+  "personality_one_liner": "A high-contrast, poster-like event platform using sharp red and black hierarchy to guide fast decision-making.",
+  "color": {
+    "surface": "#FFFFFF",
+    "onSurface": "#000000",
+    "surfaceSecondary": "#F5F5F5",
+    "onSurfaceSecondary": "#000000",
+    "surfaceTertiary": "#EAEAEA",
+    "onSurfaceTertiary": "#000000",
+    "surfaceInverse": "#000000",
+    "onSurfaceInverse": "#FFFFFF",
+    "brand": "#E50000",
+    "onBrand": "#FFFFFF",
+    "brandPrimary": "#E50000",
+    "onBrandPrimary": "#FFFFFF",
+    "brandSecondary": "#1A1A1A",
+    "onBrandSecondary": "#FFFFFF",
+    "brandTertiary": "#FFD9D9",
+    "onBrandTertiary": "#E50000",
+    "success": "#00A843",
+    "onSuccess": "#FFFFFF",
+    "warning": "#FFC107",
+    "onWarning": "#000000",
+    "error": "#D50000",
+    "onError": "#FFFFFF",
+    "info": "#000000",
+    "onInfo": "#FFFFFF",
+    "border": "#000000",
+    "borderStrong": "#000000",
+    "divider": "#000000",
+    "muted": "#666666"
+  },
+  "typography": {
+    "displayFontFamily": "Space Grotesk",
+    "textFontFamily": "JetBrains Mono",
+    "scale": {
+      "sm": 12,
+      "base": 14,
+      "lg": 16,
+      "xl": 20,
+      "2xl": 24
+    }
+  },
+  "spacing": {
+    "rule": "Use rigid grid structure. Generous spacing for distinct blocks, but compressed spacing for internal metadata.",
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24,
+    "2xl": 32,
+    "3xl": 48
+  },
+  "radius_tokens": {
+    "sm": 0,
+    "md": 0,
+    "lg": 0,
+    "pill": 0
+  },
+  "shadow_tier": "0",
+  "navigation": "bottom_tabs",
+  "icon_set": "Phosphor",
+  "glassmorphism": {
+    "enabled": false,
+    "do's": [],
+    "dont's": ["Do not use glass or blur effects in Brutalist style."]
+  },
+  "platform_libraries": {
+    "glass": {
+      "ios": "expo-blur",
+      "android": "expo-blur",
+      "low_end_android_fallback": "solid surfaceSecondary"
+    },
+    "image": "expo-image",
+    "blur": "expo-blur",
+    "bottom_sheet": "@gorhom/bottom-sheet",
+    "animation": "react-native-reanimated",
+    "gesture": "react-native-gesture-handler"
+  },
+  "screens": [
+    {
+      "name": "Auth",
+      "purpose": "Hard-hitting login screen focusing on raw conversion.",
+      "states": {
+        "loading": "Centered hard black spinner.",
+        "empty": "N/A",
+        "error": "Harsh red banner at top, Mono text error."
+      },
+      "layout": "Poster-like layout with massive 'TickerAI' display font, structured input borders (1.5pt), edge-to-edge primary Red CTA, Google OAuth button with distinct border."
+    },
+    {
+      "name": "Discover",
+      "purpose": "Feed of upcoming events mixing editorial imagery and compressed mono metadata.",
+      "states": {
+        "loading": "Monochrome skeleton loading with sharp edges.",
+        "empty": "Mono typography stating 'NO EVENTS FOUND' with red Retry button.",
+        "error": "Error block with retry CTA."
+      },
+      "layout": "Sticky chip filter row under header. Event cards are full-width, edge-to-edge images with heavy black dividers. Gradient top-to-bottom scrim over image to place mono metadata securely at the bottom 30%. Bottom CTA fixed."
+    },
+    {
+      "name": "Event Details",
+      "purpose": "Immersive event info transitioning directly into action.",
+      "states": {
+        "loading": "Spinner over placeholder image.",
+        "empty": "N/A",
+        "error": "Error banner overlay."
+      },
+      "layout": "Full-bleed hero image with gradient scrim. Massive Space Grotesk title overlapping image. Venue and time in JetBrains Mono blocks. Sticky red 'GET TICKETS' bottom CTA outside scroll view."
+    },
+    {
+      "name": "AI Assistant",
+      "purpose": "Direct conversational interface to discover niche events instantly.",
+      "states": {
+        "loading": "Systematic typing indicator...",
+        "empty": "Greeting prompt in massive typography with 3 structural quick-prompt chips.",
+        "error": "Error message in red."
+      },
+      "layout": "Chat interface. User messages in brandTertiary, AI messages in surfaceSecondary. Hard rectangular chat bubbles. Bottom input area with solid borders."
+    },
+    {
+      "name": "My Tickets",
+      "purpose": "Digital wallet for secure ticket presentation.",
+      "states": {
+        "loading": "Loading ticket skeletons.",
+        "empty": "Large Mono text 'YOUR WALLET IS EMPTY', primary red CTA 'FIND EVENTS'.",
+        "error": "Error state with reload."
+      },
+      "layout": "Stack of tickets. Each ticket is a brutalist card with a massive abstract barcode/QR code, solid black borders, oversized seat numbers."
+    }
+  ],
+  "images": {
+    "auth_hero": {
+      "url": "https://images.unsplash.com/photo-1533174072545-7a4b6ad7a6c3?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA2OTV8MHwxfHNlYXJjaHw0fHxsaXZlJTIwbXVzaWMlMjBjb25jZXJ0JTIwY3Jvd2R8ZW58MHx8fHwxNzg4NTE2NTYyfDA&ixlib=rb-4.1.0&q=85",
+      "alt": "Concert crowd silhouettes in warm light"
+    },
+    "event_music": {
+      "url": "https://images.pexels.com/photos/26447525/pexels-photo-26447525.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "alt": "Live music concert energetic crowd"
+    },
+    "event_tech": {
+      "url": "https://images.unsplash.com/photo-1540575467063-178a50c2df87?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzNTl8MHwxfHNlYXJjaHwxfHx0ZWNoJTIwY29uZmVyZW5jZSUyMHNwZWFrZXJ8ZW58MHx8fHwxNzg4NTE2NTYyfDA&ixlib=rb-4.1.0&q=85",
+      "alt": "Tech conference audience"
+    },
+    "google_logo": {
+      "url": "https://images.unsplash.com/photo-1678483790053-71367bc7a02c?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxODh8MHwxfHNlYXJjaHwxfHxnb29nbGUlMjBsb2dvJTIwdHJhbnNwYXJlbnR8ZW58MHx8fHwxNzg4NTE2NTcwfDA&ixlib=rb-4.1.0&q=85",
+      "alt": "Google logo"
+    },
+    "ticket_qr_abstract": {
+      "url": "https://images.unsplash.com/photo-1550482768-88b710a445fd?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjY2NzF8MHwxfHNlYXJjaHwxfHxxciUyMGNvZGUlMjBhYnN0cmFjdHxlbnwwfHx8fDE3ODg1MTY1NzB8MA&ixlib=rb-4.1.0&q=85",
+      "alt": "Abstract QR code visualization"
+    }
+  },
+  "instructions_to_main_agent": [
+    "Adopt the 'Brutalist Mobile LIGHT' personality. Stick strictly to black, white, and signal red (#E50000). Avoid all blues, purples, or greyscale gradients.",
+    "Zero border-radius anywhere (0px). All cards, buttons, and inputs must be perfectly rectangular with sharp edges.",
+    "Use 1.5pt solid black borders on form inputs, buttons, and card edges to define structure without shadows.",
+    "Use JetBrains Mono for all metadata, labels, and timestamps. Use Space Grotesk exclusively for large, poster-style headers.",
+    "Never use glassmorphism or blur effects. Solid opaque surfaces only.",
+    "When placing text over event images, ALWAYS apply a vertical gradient scrim (transparent to black at the bottom 40%) to ensure perfect readability.",
+    "Keep the primary 'Get Tickets' CTA sticky at the bottom of the scroll view on the Event Details screen, using the brand primary red color.",
+    "For the My Tickets screen, design the ticket cards to mimic physical printed tickets with oversized mono typography for seat numbers and heavy black dividers."
+  ]
+}

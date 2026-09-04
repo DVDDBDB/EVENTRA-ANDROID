@@ -1,0 +1,38 @@
+{
+  "summary": "Eventra rebrand + INR + NEW favorites regression pass. Backend: 26/26 pytest cases green (was 21 in iter_1) — added 5 new tests covering GET /api/favorites (auth-gated), POST /api/events/{id}/favorite toggle+persist+404, all 12 events carry currency=INR/featured/rating/rating_count, and reserve now returns currency=INR. Frontend (390x844 mobile viewport, demo@tickerai.com/Demo1234): Eventra branding visible on Discover; 12 event cards each expose testID fav-{id} + share-{id} with ₹ price and star ratings; tapping heart favorites an event and Profile’s Saved counter increments to 1 in real time; re-tap unfavorites. Book now → bottom sheet (General/VIP/Front Row + quantity) → Confirm & pay (testID confirm-reserve, not confirm-reserve-button) reserves ticket and lands on /tickets showing 6 QR ticket cards (VIP F26, GENERAL Q17, etc). Category chips, interests toggle+save, Sign out, event detail all render cleanly. Only console noise: RN-Web shadow*/pointerEvents deprecation warnings — cosmetic.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "expo web (rn-web)", "issue": "Console warning: '\"shadow*\" style props are deprecated. Use \"boxShadow\".' Cosmetic on web preview only. Reference: any StyleSheet using shadowColor/shadowRadius etc."},
+      {"component": "expo web (rn-web)", "issue": "Console warning: 'props.pointerEvents is deprecated. Use style.pointerEvents.' Emitted by a third-party dep. Non-blocking."}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_tickerai_api.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "(Doc mismatch, minor) Review request lists 'confirm-reserve-button' but the actual testID in app/event/[id].tsx:240 is 'confirm-reserve'. Either rename the testID to 'confirm-reserve-button' for naming consistency with other buttons (submit-button, logout-button, get-tickets-button) OR update docs. I used the code’s testID and it works.",
+    "(Optional) Silence RN-Web 'shadow*' deprecation by migrating StyleSheet shadow props to boxShadow on web or gating by Platform.OS.",
+    "(Optional) Add a testID on the tab bar buttons (e.g. tab-ask-ai) in app/(tabs)/_layout.tsx — currently only text-based navigation works, which is fragile."
+  ],
+  "critical_code_review_comments": [
+    "server.py grown to ~640 lines; still readable but favorites/tickets/ai should be split into modules once it crosses 700.",
+    "reserve_ticket falls back to currency='USD' if event doc is missing 'currency' (line ~359). All seeded docs are set to INR so it never triggers, but the default should be 'INR' now that the app is rebranded to INR.",
+    "qr_data still prefixed with 'TICKERAI|' — harmless but inconsistent with Eventra rebrand. Consider 'EVENTRA|' for new tickets (old ones will keep working).",
+    "AI system prompts still say 'You are TickerAI' (line ~423 and ~461). Rebrand these strings to 'Eventra' for consistent user-facing tone.",
+    "MongoDB _id excluded on every collection query. Bcrypt used. Session tokens 7-day TTL indexed. Env-driven config. No hardcoded URLs."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_tickerai_api.py (added TestFavorites and TestEventraV2Fields classes — 5 new tests)"
+  ],
+  "success_rate": {"backend": "100% (26/26)", "frontend": "100% of tested flows (login, discover w/ ₹+rating+heart, favorite toggle -> Profile Saved count, event detail, bottom sheet VIP+qty, confirm reserve, tickets QR list, interests chips)"},
+  "seed_data_creation": "Demo user demo@tickerai.com already exists. During this run: favorited/unfavorited ev_13549e123adf, reserved a VIP Neon Pulse Festival ticket (bringing demo user to 6 tickets), and interest fixture toggled to ['Music','Tech'].",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Frontend testIDs (verified): input-email, input-password, submit-button, google-button, tab-login, tab-register, event-card-{event_id}, fav-{event_id} (NEW), share-{event_id} (NEW), get-tickets-button, confirm-reserve (NOT confirm-reserve-button), ticket-{ticket_id}, ai-input, ai-send, ai-event-{event_id}, interest-{category_lower}, save-interests, logout-button, reco-{event_id}. Bottom tabs still lack testIDs; navigate by text 'Discover'/'Ask AI'/'Tickets'/'Profile'. Backend favorites endpoints: GET /api/favorites -> {event_ids, events}, POST /api/events/{id}/favorite -> {favorited, event_id}, both require Bearer token.",
+  "rca_of_issue": "No production bugs. One test-authoring gotcha: review request labels the confirm button as 'confirm-reserve-button' but the source uses 'confirm-reserve' (app/event/[id].tsx:240). Reported as a naming-consistency action item, not a defect."
+}

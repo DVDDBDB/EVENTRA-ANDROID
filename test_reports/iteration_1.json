@@ -1,0 +1,38 @@
+{
+  "summary": "Full backend + frontend regression for TickerAI mobile app. Backend: 21/21 pytest cases pass covering auth (login/register/me/interests), events (list/search/category/detail/404), tickets (reserve/list/auth), and AI (recommendations/chat). Frontend: end-to-end mobile flow validated in 390x844 viewport - login with demo@tickerai.com/Demo1234, Discover shows 12 events + AI 'For You' strip with reasons, search filters live, event detail opens bottom sheet, quantity/section selection, CONFIRM reserves ticket and navigates to /tickets showing QR codes + seat/section/qty, TICKER AI chat returns a contextual reply with Midnight Jazz Sessions event card, Profile shows user + interest chips toggle & save (toast 'Interests updated — AI picks refreshed'), Sign Out returns to login screen. Google button present. No React Native red screens. No deprecated Expo packages (uses expo-audio-safe stack). Only harmless RN-Web console warnings.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "expo web (login BrutalButton/anim wrappers)", "issue": "Console warning: 'Animated: useNativeDriver is not supported' on web preview. Cosmetic on web only; native builds unaffected. Consider Platform.OS check or setting useNativeDriver:false on web to silence."},
+      {"component": "expo web (rn-web internals)", "issue": "Console warning: 'props.pointerEvents is deprecated. Use style.pointerEvents.' Emitted by a third-party dep (likely bottom-sheet/phosphor). Non-blocking."}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_tickerai_api.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "(Optional) Silence useNativeDriver warning on web by gating animation configs with Platform.OS !== 'web'.",
+    "(Optional) Add tabBarButtonTestID (Expo Router) to tab items in app/(tabs)/_layout.tsx for more robust future tab-navigation tests (currently text-based nav works)."
+  ],
+  "critical_code_review_comments": [
+    "server.py is a single ~600 line file; acceptable at MVP size but should be split (auth, events, tickets, ai) once it grows past 700 lines.",
+    "AI_MODEL is 'gpt-5.4' — verify this is a valid emergentintegrations model id; endpoint gracefully falls back to popular events if LLM fails, which we exercised successfully.",
+    "MongoDB _id correctly excluded from all response projections. Bcrypt used for password hashing. Session tokens are 64+ hex chars with 7d TTL index."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_tickerai_api.py (created)"
+  ],
+  "success_rate": {"backend": "100% (21/21)", "frontend": "100% of tested flows (login, discover, search, event detail, reserve, tickets, AI chat, profile interests, logout)"},
+  "seed_data_creation": "Seed events are auto-created on backend startup (12 events). Reserved several tickets on demo@tickerai.com during testing; interests toggled between [] and ['Music','Tech'].",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Demo user demo@tickerai.com/Demo1234 already has reserved tickets and interests set from this run. Frontend testIDs: input-email, input-password, submit-button, google-button, tab-login, tab-register, search-input, clear-search, reco-{event_id}, event-card-{event_id}, get-tickets-button, confirm-reserve-button, ticket-{ticket_id}, ai-input, ai-send, quick-{prompt}, ai-event-{event_id}, interest-{category_lower}, save-interests, logout-button. Bottom tabs use Expo Router (no testID) — navigate by text 'DISCOVER'/'TICKER AI'/'TICKETS'/'PROFILE'.",
+  "rca_of_issue": "No production issues found. Only test fixture RCA: initial register test used '@tickerai.test' TLD which pydantic EmailStr rejects as reserved. Fixed by switching to '@example.com'."
+}

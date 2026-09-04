@@ -1,0 +1,643 @@
+from fastapi import FastAPI, APIRouter, Depends, Header, HTTPException, Query
+from dotenv import load_dotenv
+from starlette.middleware.cors import CORSMiddleware
+from motor.motor_asyncio import AsyncIOMotorClient
+import os
+import json
+import logging
+import uuid
+import hashlib
+from pathlib import Path
+from typing import List, Optional, Annotated, Any
+from datetime import datetime, timezone, timedelta
+
+import bcrypt
+import httpx
+from pydantic import BaseModel, Field, BeforeValidator, EmailStr
+
+ROOT_DIR = Path(__file__).parent
+load_dotenv(ROOT_DIR / '.env')
+
+mongo_url = os.environ['MONGO_URL']
+client = AsyncIOMotorClient(mongo_url)
+db = client[os.environ['DB_NAME']]
+
+EMERGENT_LLM_KEY = os.environ.get('EMERGENT_LLM_KEY')
+AI_MODEL_PROVIDER = "openai"
+AI_MODEL = "gpt-5.4"
+
+app = FastAPI()
+api_router = APIRouter(prefix="/api")
+
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+logger = logging.getLogger(__name__)
+
+
+# ---------------------------------------------------------------------------
+# Helpers / Base models
+# ---------------------------------------------------------------------------
+def now_utc() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def ensure_aware(dt: datetime) -> datetime:
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt
+
+
+PyObjectId = Annotated[str, BeforeValidator(str)]
+
+
+# ---------------------------------------------------------------------------
+# Domain models
+# ---------------------------------------------------------------------------
+class User(BaseModel):
+    user_id: str
+    email: str
+    name: str
+    picture: Optional[str] = None
+    auth_provider: str = "email"  # email | google
+    interests: List[str] = Field(default_factory=list)
+    created_at: datetime = Field(default_factory=now_utc)
+
+
+class Event(BaseModel):
+    event_id: str
+    title: str
+    category: str
+    description: str
+    venue: str
+    city: str
+    date: str  # ISO string
+    image_url: str
+    price: float
+    currency: str = "INR"
+    organizer: str
+    tags: List[str] = Field(default_factory=list)
+    popularity: int = 0
+    featured: bool = False
+    rating: float = 0.0
+    rating_count: int = 0
+
+
+class Ticket(BaseModel):
+    ticket_id: str
+    user_id: str
+    event_id: str
+    event_title: str
+    event_venue: str
+    event_city: str
+    event_date: str
+    event_image: str
+    section: str
+    seat: str
+    quantity: int
+    price_paid: float
+    currency: str = "INR"
+    qr_data: str
+    status: str = "confirmed"
+    purchased_at: datetime = Field(default_factory=now_utc)
+
+
+# ---------------------------------------------------------------------------
+# Request / response schemas
+# ---------------------------------------------------------------------------
+class RegisterRequest(BaseModel):
+    email: EmailStr
+    password: str
+    name: str
+
+
+class LoginRequest(BaseModel):
+    email: EmailStr
+    password: str
+
+
+class SessionRequest(BaseModel):
+    session_id: str
+
+
+class ReserveRequest(BaseModel):
+    quantity: int = 1
+    section: str = "GENERAL"
+
+
+class ChatRequest(BaseModel):
+    message: str
+    history: List[dict] = Field(default_factory=list)
+
+
+class InterestsRequest(BaseModel):
+    interests: List[str]
+
+
+# ---------------------------------------------------------------------------
+# Auth utilities
+# ---------------------------------------------------------------------------
+def hash_password(password: str) -> str:
+    return bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
+
+
+def verify_password(password: str, hashed: str) -> bool:
+    try:
+        return bcrypt.checkpw(password.encode('utf-8'), hashed.encode('utf-8'))
+    except Exception:
+        return False
+
+
+async def create_session(user_id: str) -> str:
+    session_token = f"st_{uuid.uuid4().hex}{uuid.uuid4().hex}"
+    await db.user_sessions.insert_one({
+        "session_token": session_token,
+        "user_id": user_id,
+        "created_at": now_utc(),
+        "expires_at": now_utc() + timedelta(days=7),
+    })
+    return session_token
+
+
+def user_public(u: dict) -> dict:
+    return {
+        "user_id": u["user_id"],
+        "email": u["email"],
+        "name": u.get("name", ""),
+        "picture": u.get("picture"),
+        "interests": u.get("interests", []),
+        "favorites": u.get("favorites", []),
+        "auth_provider": u.get("auth_provider", "email"),
+    }
+
+
+async def get_current_user(authorization: Optional[str] = Header(None)) -> dict:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    token = authorization.split(" ", 1)[1].strip()
+    session = await db.user_sessions.find_one({"session_token": token}, {"_id": 0})
+    if not session:
+        raise HTTPException(status_code=401, detail="Invalid session")
+    if ensure_aware(session["expires_at"]) < now_utc():
+        raise HTTPException(status_code=401, detail="Session expired")
+    user = await db.users.find_one({"user_id": session["user_id"]}, {"_id": 0})
+    if not user:
+        raise HTTPException(status_code=401, detail="User not found")
+    return user
+
+
+CurrentUser = Annotated[dict, Depends(get_current_user)]
+
+
+# ---------------------------------------------------------------------------
+# Auth routes
+# ---------------------------------------------------------------------------
+@api_router.post("/auth/register")
+async def register(body: RegisterRequest):
+    email = body.email.lower().strip()
+    existing = await db.users.find_one({"email": email})
+    if existing:
+        raise HTTPException(status_code=400, detail="An account with this email already exists")
+    user_id = f"user_{uuid.uuid4().hex[:12]}"
+    user = User(user_id=user_id, email=email, name=body.name.strip(), auth_provider="email")
+    doc = user.model_dump()
+    doc["password_hash"] = hash_password(body.password)
+    await db.users.insert_one(doc)
+    token = await create_session(user_id)
+    return {"session_token": token, "user": user_public(doc)}
+
+
+@api_router.post("/auth/login")
+async def login(body: LoginRequest):
+    email = body.email.lower().strip()
+    user = await db.users.find_one({"email": email})
+    if not user or not user.get("password_hash") or not verify_password(body.password, user["password_hash"]):
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+    token = await create_session(user["user_id"])
+    return {"session_token": token, "user": user_public(user)}
+
+
+@api_router.post("/auth/session")
+async def google_session(body: SessionRequest):
+    async with httpx.AsyncClient(timeout=15) as hc:
+        resp = await hc.get(
+            "https://demobackend.emergentagent.com/auth/v1/env/oauth/session-data",
+            headers={"X-Session-ID": body.session_id},
+        )
+    if resp.status_code != 200:
+        raise HTTPException(status_code=401, detail="Invalid or expired session")
+    data = resp.json()
+    email = data.get("email", "").lower().strip()
+    name = data.get("name", email.split("@")[0])
+    picture = data.get("picture")
+
+    existing = await db.users.find_one({"email": email})
+    if existing:
+        user_id = existing["user_id"]
+        await db.users.update_one(
+            {"user_id": user_id},
+            {"$set": {"name": name or existing.get("name"), "picture": picture}},
+        )
+        user = await db.users.find_one({"user_id": user_id})
+    else:
+        user_id = f"user_{uuid.uuid4().hex[:12]}"
+        user = User(user_id=user_id, email=email, name=name, picture=picture, auth_provider="google").model_dump()
+        await db.users.insert_one(user)
+
+    token = await create_session(user_id)
+    return {"session_token": token, "user": user_public(user)}
+
+
+@api_router.get("/auth/me")
+async def me(user: CurrentUser):
+    return {"user": user_public(user)}
+
+
+@api_router.post("/auth/logout")
+async def logout(authorization: Optional[str] = Header(None)):
+    if authorization and authorization.startswith("Bearer "):
+        token = authorization.split(" ", 1)[1].strip()
+        await db.user_sessions.delete_one({"session_token": token})
+    return {"ok": True}
+
+
+@api_router.post("/auth/interests")
+async def set_interests(body: InterestsRequest, user: CurrentUser):
+    await db.users.update_one({"user_id": user["user_id"]}, {"$set": {"interests": body.interests}})
+    user["interests"] = body.interests
+    return {"user": user_public(user)}
+
+
+# ---------------------------------------------------------------------------
+# Events
+# ---------------------------------------------------------------------------
+CATEGORIES = ["Music", "Tech", "Sports", "Arts", "Comedy", "Food"]
+
+
+@api_router.get("/categories")
+async def get_categories():
+    return {"categories": CATEGORIES}
+
+
+@api_router.get("/events")
+async def list_events(
+    q: Optional[str] = Query(None),
+    category: Optional[str] = Query(None),
+):
+    query: dict = {}
+    if category and category.lower() != "all":
+        query["category"] = category
+    if q:
+        query["$or"] = [
+            {"title": {"$regex": q, "$options": "i"}},
+            {"description": {"$regex": q, "$options": "i"}},
+            {"venue": {"$regex": q, "$options": "i"}},
+            {"city": {"$regex": q, "$options": "i"}},
+            {"tags": {"$regex": q, "$options": "i"}},
+        ]
+    events = await db.events.find(query, {"_id": 0}).sort("date", 1).to_list(200)
+    return {"events": events}
+
+
+@api_router.get("/events/{event_id}")
+async def get_event(event_id: str):
+    event = await db.events.find_one({"event_id": event_id}, {"_id": 0})
+    if not event:
+        raise HTTPException(status_code=404, detail="Event not found")
+    return {"event": event}
+
+
+# ---------------------------------------------------------------------------
+# Favorites (discovery parity with web — heart button)
+# ---------------------------------------------------------------------------
+@api_router.get("/favorites")
+async def list_favorites(user: CurrentUser):
+    ids = user.get("favorites", [])
+    events = await db.events.find({"event_id": {"$in": ids}}, {"_id": 0}).to_list(200)
+    return {"event_ids": ids, "events": events}
+
+
+@api_router.post("/events/{event_id}/favorite")
+async def toggle_favorite(event_id: str, user: CurrentUser):
+    event = await db.events.find_one({"event_id": event_id}, {"_id": 0})
+    if not event:
+        raise HTTPException(status_code=404, detail="Event not found")
+    favorites = user.get("favorites", [])
+    if event_id in favorites:
+        await db.users.update_one({"user_id": user["user_id"]}, {"$pull": {"favorites": event_id}})
+        favorited = False
+    else:
+        await db.users.update_one({"user_id": user["user_id"]}, {"$addToSet": {"favorites": event_id}})
+        favorited = True
+    return {"favorited": favorited, "event_id": event_id}
+
+
+# ---------------------------------------------------------------------------
+# Tickets
+# ---------------------------------------------------------------------------
+@api_router.post("/events/{event_id}/reserve")
+async def reserve_ticket(event_id: str, body: ReserveRequest, user: CurrentUser):
+    event = await db.events.find_one({"event_id": event_id}, {"_id": 0})
+    if not event:
+        raise HTTPException(status_code=404, detail="Event not found")
+    qty = max(1, min(10, body.quantity))
+    ticket_id = f"tk_{uuid.uuid4().hex[:14]}"
+    seat_hash = hashlib.sha256(ticket_id.encode()).hexdigest()[:6].upper()
+    row = chr(65 + (int(seat_hash, 16) % 20))
+    num = (int(seat_hash, 16) % 40) + 1
+    ticket = Ticket(
+        ticket_id=ticket_id,
+        user_id=user["user_id"],
+        event_id=event_id,
+        event_title=event["title"],
+        event_venue=event["venue"],
+        event_city=event["city"],
+        event_date=event["date"],
+        event_image=event["image_url"],
+        section=body.section.upper(),
+        seat=f"{row}{num}",
+        quantity=qty,
+        price_paid=round(event["price"] * qty, 2),
+        currency=event.get("currency", "INR"),
+        qr_data=f"EVENTRA|{ticket_id}|{user['user_id']}|{event_id}",
+    )
+    await db.tickets.insert_one(ticket.model_dump())
+    await db.events.update_one({"event_id": event_id}, {"$inc": {"popularity": qty}})
+    out = ticket.model_dump()
+    out["purchased_at"] = out["purchased_at"].isoformat()
+    return {"ticket": out}
+
+
+@api_router.get("/tickets")
+async def my_tickets(user: CurrentUser):
+    tickets = await db.tickets.find({"user_id": user["user_id"]}, {"_id": 0}).sort("purchased_at", -1).to_list(200)
+    for t in tickets:
+        if isinstance(t.get("purchased_at"), datetime):
+            t["purchased_at"] = t["purchased_at"].isoformat()
+    return {"tickets": tickets}
+
+
+# ---------------------------------------------------------------------------
+# AI features
+# ---------------------------------------------------------------------------
+def _compact_events(events: List[dict]) -> str:
+    lines = []
+    for e in events:
+        lines.append(
+            f'{e["event_id"]} | {e["title"]} | {e["category"]} | {e["city"]} | {e["date"][:10]} | ₹{e["price"]:.0f} | tags: {", ".join(e.get("tags", []))}'
+        )
+    return "\n".join(lines)
+
+
+async def _llm_json(system: str, prompt: str) -> Optional[dict]:
+    if not EMERGENT_LLM_KEY:
+        return None
+    try:
+        from emergentintegrations.llm.chat import LlmChat, UserMessage
+        chat = LlmChat(
+            api_key=EMERGENT_LLM_KEY,
+            session_id=f"tickerai_{uuid.uuid4().hex[:8]}",
+            system_message=system,
+        ).with_model(AI_MODEL_PROVIDER, AI_MODEL)
+        resp = await chat.send_message(UserMessage(text=prompt))
+        text = resp if isinstance(resp, str) else str(resp)
+        text = text.strip()
+        if "```" in text:
+            text = text.split("```")[1]
+            if text.startswith("json"):
+                text = text[4:]
+        start = text.find("{")
+        end = text.rfind("}")
+        if start != -1 and end != -1:
+            return json.loads(text[start:end + 1])
+    except Exception as e:
+        logger.error(f"LLM error: {e}")
+    return None
+
+
+@api_router.get("/recommendations")
+async def recommendations(user: CurrentUser):
+    events = await db.events.find({}, {"_id": 0}).to_list(200)
+    interests = user.get("interests", [])
+    tickets = await db.tickets.find({"user_id": user["user_id"]}, {"_id": 0, "event_title": 1, "event_id": 1}).to_list(50)
+    past = ", ".join(t.get("event_title", "") for t in tickets) or "none yet"
+
+    system = (
+        "You are Eventra's recommendation engine for a live-events ticketing app. "
+        "Pick the best events for this user and return STRICT JSON only."
+    )
+    prompt = (
+        f"User interests: {', '.join(interests) if interests else 'unknown'}.\n"
+        f"Events previously attended/booked: {past}.\n\n"
+        f"Available events (id | title | category | city | date | price | tags):\n{_compact_events(events)}\n\n"
+        'Return JSON: {"picks":[{"event_id":"...","reason":"short punchy reason under 12 words"}]}. '
+        "Choose 4 to 6 best matches, most relevant first."
+    )
+    result = await _llm_json(system, prompt)
+
+    by_id = {e["event_id"]: e for e in events}
+    recs = []
+    if result and isinstance(result.get("picks"), list):
+        for p in result["picks"]:
+            ev = by_id.get(p.get("event_id"))
+            if ev:
+                recs.append({"event": ev, "reason": p.get("reason", "Recommended for you")})
+    if not recs:
+        # fallback: most popular
+        popular = sorted(events, key=lambda e: e.get("popularity", 0), reverse=True)[:5]
+        recs = [{"event": e, "reason": "Trending right now"} for e in popular]
+    return {"recommendations": recs}
+
+
+@api_router.post("/ai/chat")
+async def ai_chat(body: ChatRequest, user: CurrentUser):
+    events = await db.events.find({}, {"_id": 0}).to_list(200)
+    by_id = {e["event_id"]: e for e in events}
+
+    history_text = ""
+    for h in body.history[-6:]:
+        role = "User" if h.get("role") == "user" else "Assistant"
+        history_text += f"{role}: {h.get('content', '')}\n"
+
+    system = (
+        "You are Eventra, a friendly, energetic event-discovery assistant inside a ticketing app. "
+        "Help users find live events (concerts, tech, sports, arts, comedy, food). "
+        "Be concise and conversational. Always answer using ONLY the events in the catalog. "
+        "Return STRICT JSON only, no markdown."
+    )
+    prompt = (
+        f"Event catalog (id | title | category | city | date | price | tags):\n{_compact_events(events)}\n\n"
+        f"Conversation so far:\n{history_text}\n"
+        f"User: {body.message}\n\n"
+        'Return JSON: {"reply":"a warm, helpful 1-3 sentence reply","event_ids":["ids of up to 4 matching events"]}. '
+        "If nothing matches, return an empty event_ids list and suggest broadening the search."
+    )
+    result = await _llm_json(system, prompt)
+
+    if not result:
+        reply = "I'm having trouble reaching my brain right now. Try browsing the Discover tab in the meantime!"
+        matched: List[dict] = []
+    else:
+        reply = result.get("reply", "Here are some events you might like.")
+        matched = [by_id[i] for i in result.get("event_ids", []) if i in by_id]
+
+    # persist chat
+    await db.chat_messages.insert_many([
+        {"user_id": user["user_id"], "role": "user", "content": body.message, "created_at": now_utc()},
+        {"user_id": user["user_id"], "role": "assistant", "content": reply, "created_at": now_utc()},
+    ])
+    return {"reply": reply, "events": matched}
+
+
+# ---------------------------------------------------------------------------
+# Seed & startup
+# ---------------------------------------------------------------------------
+SEED_VERSION = 2
+
+SEED_EVENTS = [
+    {
+        "title": "Standup Comedy Tour: Live", "category": "Comedy",
+        "description": "India's sharpest comics on one stage for a no-holds-barred night of stand-up. Two cities, two unforgettable shows — expect crowd work, fresh material, and zero filler.",
+        "venue": "Comedy Arena", "city": "Mumbai", "date": "2026-08-21T20:00:00Z",
+        "image_url": "https://images.unsplash.com/photo-1585699324551-f6c309eedeca?crop=entropy&cs=srgb&fm=jpg&q=85&w=940",
+        "price": 399, "organizer": "LOL Live", "tags": ["comedy", "standup", "nightlife"],
+        "popularity": 340, "featured": True, "rating": 4.6, "rating_count": 128,
+    },
+    {
+        "title": "Sufi Nights: Live Concert", "category": "Music",
+        "description": "An intimate evening of soul-stirring Sufi music under the stars. Traditional qawwali reimagined with a live ensemble that will leave you spellbound.",
+        "venue": "Riverside Amphitheatre", "city": "Ahmedabad", "date": "2026-08-22T19:30:00Z",
+        "image_url": "https://images.pexels.com/photos/26447525/pexels-photo-26447525.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "price": 799, "organizer": "Raag Collective", "tags": ["sufi", "concert", "live"],
+        "popularity": 410, "featured": True, "rating": 4.5, "rating_count": 92,
+    },
+    {
+        "title": "T20 Premier Clash", "category": "Sports",
+        "description": "The biggest rivalry in the league comes to town. Ninety minutes of edge-of-your-seat cricket under floodlights, with a full fan festival before the toss.",
+        "venue": "Narendra Stadium", "city": "Ahmedabad", "date": "2026-08-29T18:00:00Z",
+        "image_url": "https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?crop=entropy&cs=srgb&fm=jpg&q=85&w=940",
+        "price": 999, "organizer": "Premier League", "tags": ["cricket", "sports", "live"],
+        "popularity": 610, "featured": True, "rating": 4.8, "rating_count": 240,
+    },
+    {
+        "title": "Neon Pulse Festival", "category": "Music",
+        "description": "A high-energy night of electronic and synthwave with immersive light installations. One night only, direct from the underground.",
+        "venue": "The Warehouse", "city": "Bengaluru", "date": "2026-07-18T21:00:00Z",
+        "image_url": "https://images.unsplash.com/photo-1470229722913-7c0e2dbbafd3?crop=entropy&cs=srgb&fm=jpg&q=85&w=940",
+        "price": 1299, "organizer": "Pulse Collective", "tags": ["electronic", "festival", "nightlife"],
+        "popularity": 300, "featured": False, "rating": 4.3, "rating_count": 74,
+    },
+    {
+        "title": "AI Futures Summit", "category": "Tech",
+        "description": "The defining conference on applied AI. Keynotes from founders, hands-on labs, and the sharpest minds shipping the future.",
+        "venue": "Convention Centre", "city": "Hyderabad", "date": "2026-08-02T09:00:00Z",
+        "image_url": "https://images.unsplash.com/photo-1540575467063-178a50c2df87?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzNTl8MHwxfHNlYXJjaHwxfHx0ZWNoJTIwY29uZmVyZW5jZSUyMHNwZWFrZXJ8ZW58MHx8fHwxNzg4NTE2NTYyfDA&ixlib=rb-4.1.0&q=85",
+        "price": 2499, "organizer": "FutureStack", "tags": ["ai", "startups", "conference"],
+        "popularity": 520, "featured": False, "rating": 4.7, "rating_count": 156,
+    },
+    {
+        "title": "Midnight Jazz Sessions", "category": "Music",
+        "description": "Intimate late-night jazz in a candle-lit room. Standards, improvisation, and a house trio that never plays it the same way twice.",
+        "venue": "Blue Room", "city": "Mumbai", "date": "2026-07-25T22:30:00Z",
+        "image_url": "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?crop=entropy&cs=srgb&fm=jpg&q=85&w=940",
+        "price": 599, "organizer": "Blue Room", "tags": ["jazz", "live", "intimate"],
+        "popularity": 210, "featured": False, "rating": 4.4, "rating_count": 61,
+    },
+    {
+        "title": "City Marathon 2026", "category": "Sports",
+        "description": "42.2 km through the heart of the city. Cheer the runners or lace up yourself. Finish-line festival included.",
+        "venue": "Marine Drive", "city": "Mumbai", "date": "2026-09-13T06:00:00Z",
+        "image_url": "https://images.unsplash.com/photo-1452626038306-9aae5e071dd3?crop=entropy&cs=srgb&fm=jpg&q=85&w=940",
+        "price": 499, "organizer": "City Road Runners", "tags": ["running", "marathon", "outdoor"],
+        "popularity": 430, "featured": False, "rating": 4.5, "rating_count": 88,
+    },
+    {
+        "title": "Modern Art Showcase", "category": "Arts",
+        "description": "A curated walk through contemporary painting and mixed media from emerging local artists. Opening night with the artists present.",
+        "venue": "Gallery 9", "city": "Delhi", "date": "2026-07-30T18:00:00Z",
+        "image_url": "https://images.unsplash.com/photo-1531243269054-5ebf6f34081e?crop=entropy&cs=srgb&fm=jpg&q=85&w=940",
+        "price": 299, "organizer": "Gallery 9", "tags": ["art", "exhibition", "modern"],
+        "popularity": 160, "featured": False, "rating": 4.2, "rating_count": 34,
+    },
+    {
+        "title": "DevCon: Build Weekend", "category": "Tech",
+        "description": "A 48-hour hackathon and builder festival. Ship something real, meet your next co-founder, win prizes.",
+        "venue": "Innovation Hub", "city": "Bengaluru", "date": "2026-09-05T10:00:00Z",
+        "image_url": "https://images.unsplash.com/photo-1505373877841-8d25f7d46678?crop=entropy&cs=srgb&fm=jpg&q=85&w=940",
+        "price": 0, "organizer": "DevCon", "tags": ["hackathon", "coding", "startups"],
+        "popularity": 180, "featured": False, "rating": 4.6, "rating_count": 45,
+    },
+    {
+        "title": "Symphony Under Stars", "category": "Arts",
+        "description": "A full orchestra performing film classics beneath an open sky. Bring a blanket and let the music carry you.",
+        "venue": "Open Air Theatre", "city": "Pune", "date": "2026-08-21T20:00:00Z",
+        "image_url": "https://images.unsplash.com/photo-1465847899084-d164df4dedc6?crop=entropy&cs=srgb&fm=jpg&q=85&w=940",
+        "price": 899, "organizer": "City Philharmonic", "tags": ["orchestra", "classical", "outdoor"],
+        "popularity": 240, "featured": False, "rating": 4.7, "rating_count": 53,
+    },
+    {
+        "title": "Street Food Carnival", "category": "Food",
+        "description": "50+ vendors, live cooking demos, and flavours from every corner of the country. Bring your appetite and your friends.",
+        "venue": "Riverside Grounds", "city": "Delhi", "date": "2026-08-16T12:00:00Z",
+        "image_url": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?crop=entropy&cs=srgb&fm=jpg&q=85&w=940",
+        "price": 199, "organizer": "Taste Collective", "tags": ["food", "festival", "family"],
+        "popularity": 390, "featured": False, "rating": 4.4, "rating_count": 110,
+    },
+    {
+        "title": "Indie Rock Night", "category": "Music",
+        "description": "Three rising indie bands on one stage. Raw guitars, big choruses, and the kind of energy you can only get live.",
+        "venue": "The Quarter", "city": "Bengaluru", "date": "2026-07-22T19:30:00Z",
+        "image_url": "https://images.unsplash.com/photo-1501386761578-eac5c94b800a?crop=entropy&cs=srgb&fm=jpg&q=85&w=940",
+        "price": 699, "organizer": "Quarter Live", "tags": ["indie", "rock", "live"],
+        "popularity": 300, "featured": False, "rating": 4.3, "rating_count": 67,
+    },
+]
+
+
+async def seed_events():
+    marker = await db.app_settings.find_one({"_id": "seed"})
+    if marker and marker.get("version") == SEED_VERSION:
+        return
+    await db.events.delete_many({})
+    docs = []
+    for e in SEED_EVENTS:
+        doc = dict(e)
+        doc["event_id"] = f"ev_{uuid.uuid4().hex[:12]}"
+        doc["currency"] = "INR"
+        docs.append(doc)
+    await db.events.insert_many(docs)
+    await db.app_settings.update_one(
+        {"_id": "seed"}, {"$set": {"version": SEED_VERSION}}, upsert=True
+    )
+    logger.info(f"Seeded {len(docs)} events (v{SEED_VERSION})")
+
+
+@app.on_event("startup")
+async def startup():
+    await db.users.create_index("email", unique=True)
+    await db.users.create_index("user_id", unique=True)
+    await db.user_sessions.create_index("session_token", unique=True)
+    await db.user_sessions.create_index("user_id")
+    await db.user_sessions.create_index("expires_at", expireAfterSeconds=0)
+    await db.events.create_index("event_id", unique=True)
+    await db.tickets.create_index("user_id")
+    await seed_events()
+
+
+@api_router.get("/")
+async def root():
+    return {"message": "Eventra API"}
+
+
+app.include_router(api_router)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_credentials=True,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.on_event("shutdown")
+async def shutdown_db_client():
+    client.close()

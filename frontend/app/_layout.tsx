@@ -1,0 +1,89 @@
+import React, { useEffect } from "react";
+import { View, ActivityIndicator, LogBox, Text } from "react-native";
+import { Stack, useRouter, useSegments } from "expo-router";
+import { useFonts } from "expo-font";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { KeyboardProvider } from "react-native-keyboard-controller";
+import { StatusBar } from "expo-status-bar";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { AuthProvider, useAuth } from "@/src/context/AuthContext";
+import { ToastProvider } from "@/src/components/Toast";
+import { colors, fonts } from "@/src/theme";
+
+LogBox.ignoreAllLogs(true);
+
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 30000 } },
+});
+
+function AuthGate() {
+  const { user, loading } = useAuth();
+  const segments = useSegments();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (loading) return;
+    const inAuth = segments[0] === "login";
+    if (!user && !inAuth) router.replace("/login");
+    else if (user && inAuth) router.replace("/(tabs)");
+  }, [user, loading, segments, router]);
+
+  if (loading) {
+    return (
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.background }}>
+        <ActivityIndicator size="large" color={colors.brand} />
+        <Text style={{ marginTop: 16, fontFamily: fonts.headingBold, fontSize: 20, color: colors.onSurface }}>
+          Eventra
+        </Text>
+      </View>
+    );
+  }
+
+  return (
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
+      <Stack.Screen name="index" />
+      <Stack.Screen name="login" />
+      <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="event/[id]" options={{ presentation: "card" }} />
+    </Stack>
+  );
+}
+
+export default function RootLayout() {
+  const [fontsLoaded] = useFonts({
+    "ClashDisplay-Regular": require("../assets/fonts/ClashDisplay-Regular.ttf"),
+    "ClashDisplay-Medium": require("../assets/fonts/ClashDisplay-Medium.ttf"),
+    "ClashDisplay-Semibold": require("../assets/fonts/ClashDisplay-Semibold.ttf"),
+    "ClashDisplay-Bold": require("../assets/fonts/ClashDisplay-Bold.ttf"),
+    "Satoshi-Regular": require("../assets/fonts/Satoshi-Regular.ttf"),
+    "Satoshi-Medium": require("../assets/fonts/Satoshi-Medium.ttf"),
+    "Satoshi-Bold": require("../assets/fonts/Satoshi-Bold.ttf"),
+    "Satoshi-Black": require("../assets/fonts/Satoshi-Black.ttf"),
+  });
+
+  if (!fontsLoaded) {
+    return (
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.background }}>
+        <ActivityIndicator size="large" color={colors.brand} />
+      </View>
+    );
+  }
+
+  return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <KeyboardProvider>
+        <SafeAreaProvider>
+          <QueryClientProvider client={queryClient}>
+            <AuthProvider>
+              <ToastProvider>
+                <StatusBar style="dark" />
+                <AuthGate />
+              </ToastProvider>
+            </AuthProvider>
+          </QueryClientProvider>
+        </SafeAreaProvider>
+      </KeyboardProvider>
+    </GestureHandlerRootView>
+  );
+}
