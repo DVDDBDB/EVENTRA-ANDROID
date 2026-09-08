@@ -1,0 +1,41 @@
+{
+  "summary": "Eventra redesign + Booking flow — full backend + frontend regression pass. Backend: 34/34 pytest cases green (added 8 new tests: TestCities x3 for GET /api/cities + city filter combos, TestBooking x5 covering auth-required, 404, 400 on all-zero quantities, subtotal+fees(50)+total math, ticket persistence in /api/tickets, mixed items). Also rebased two existing tests to match Eventra brand (root message + qr_data prefix EVENTRA|). Frontend (390x844 mobile viewport, demo@tickerai.com/Demo1234): Home renders Eventra header + location pill; opening it lists 6 cities from /api/cities and selecting 'Ahmedabad' filters the feed; category chips visible; hero + Weekend picks render with ₹ prices and hearts. Tapping a pick navigates to Event details (back/heart/share, Eventra watermark, category chips 'Sports' + 'cricket', date+venue 'Narendra Stadium, Ahmedabad', About + Good-to-know row, sticky 'Select tickets'). Booking: date dropdown '29 Aug 2026', General ₹999/VIP ₹1,998 steppers work (0→1→3), Price details recompute correctly (Tickets(3) ₹2,997 + Fees ₹50 = ₹3,047), Apply coupon shows 'No active coupons right now' toast, attendee inputs accept name+mobile, Continue to payment posts /api/events/{id}/book and lands on Tickets with the newly booked ticket at the top (General entry ×3, seat Q17, TK_3559FF2885D642). Explore search filters correctly ('jazz' → Midnight Jazz Sessions), Ask Eventra AI banner navigates to /assistant with back button; Profile Saved counter reflects favorites. Only console noise is cosmetic RN-Web deprecation warnings (shadow*, pointerEvents, useNativeDriver).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "expo web (rn-web)", "issue": "Console warning: '\"shadow*\" style props are deprecated. Use \"boxShadow\".' Cosmetic on web preview only. Reference: any StyleSheet using shadowColor/shadowRadius across app/**."},
+      {"component": "expo web (rn-web)", "issue": "Console warning: 'props.pointerEvents is deprecated. Use style.pointerEvents.' Emitted by a third-party dep (react-native-svg / gesture handler). Non-blocking."},
+      {"component": "Animated (react-native-web)", "issue": "Console warning: 'Animated: useNativeDriver is not supported ... Falling back to JS-based animation.' Expected on web preview; ensure any Animated.timing with useNativeDriver: true is guarded by Platform.OS or intentionally kept for native builds. Reference: /app/frontend/app/booking/[id].tsx (toast fade) and /app/frontend/app/(tabs)/index.tsx (city modal)."}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_tickerai_api.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "(Optional) Silence RN-Web 'shadow*' deprecation by migrating StyleSheet shadow props to boxShadow on web (Platform.select).",
+    "(Optional) Gate useNativeDriver: true with Platform.OS !== 'web' or set false on web to avoid the RCTAnimation console warning.",
+    "(Optional) Continue-to-payment button on booking is visually faded when qty=0 or name/mobile invalid, but does not expose aria-disabled on web. Consider adding accessibilityState={{ disabled }} on the Pressable so screen readers + Playwright can detect the disabled state."
+  ],
+  "critical_code_review_comments": [
+    "server.py is ~720 lines — right at the split threshold. Recommend extracting events/tickets/ai into separate routers next.",
+    "book_tickets computes fees as flat 50.0 when subtotal>0 (matches spec); consider making the fee configurable via env or a constant near the top rather than magic 50.0 inline (server.py:410).",
+    "BookRequest uses Optional[str] for date but doesn't validate format; downstream `body.date or event['date']` is safe, still adding a pydantic validator or datetime type would be more robust.",
+    "GET /api/cities is unauthenticated and returns full distinct city list — fine for discovery, no PII.",
+    "Ticket.section stores a summary string like 'General ×2, VIP ×1' from book, but 'GENERAL'/'VIP' from reserve — two schemas share one field. Consider a dedicated `items_summary` string to keep `section` semantically single-value.",
+    "Frontend booking [id].tsx uses hardcoded General ₹999/VIP ₹1,998 (2× base) instead of fetching ticket types from server. That's fine for MVP but the source of truth diverges from backend once dynamic pricing is needed.",
+    "MongoDB _id excluded on every collection query. Bcrypt used. Env-driven config. No hardcoded URLs. testID coverage is excellent."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_tickerai_api.py (rebrand assertions to Eventra/EVENTRA| prefix; added TestCities (3 tests) and TestBooking (5 tests))"
+  ],
+  "success_rate": {"backend": "100% (34/34)", "frontend": "100% of tested flows (login, home + city modal + Ahmedabad filter, category chips, event detail, booking steppers, price math, coupon toast, attendee inputs, continue-to-payment, tickets QR list, explore search, AI banner + assistant + back, profile saved counter, favorites toggle)"},
+  "seed_data_creation": "Demo user demo@tickerai.com pre-existing. This run created 3 new tickets for demo user: (a) T20 Premier Clash × General×3 (₹3,047 via POST /api/events/{id}/book), plus 2 tickets from pytest TestBooking runs. Favorited then verified via Profile Saved count.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Frontend testIDs (verified 2026-01): input-email, input-password, submit-button, tab-login, tab-register, location-selector, city-{CityName} (e.g. city-Ahmedabad), search-bar, hero-{event_id}, pick-{event_id}, fav-{event_id}, see-all (Home). Explore: search-input, clear-search, ai-banner, event-card-{event_id}. Event detail: back-button, fav-button, share-button, get-tickets-button. Booking: back-button, minus-general, plus-general, qty-general, minus-vip, plus-vip, qty-vip, apply-coupon, input-name, input-mobile, continue-payment. Assistant: ai-back, ai-input, ai-send, ai-event-{event_id}, quick-{text}. Tickets: ticket-{ticket_id}. Profile: interest-{category_lower}, save-interests, logout-button. Bottom tab bar buttons still lack explicit testIDs — navigate via text 'Home'/'Explore'/'Tickets'/'Profile'. Backend new endpoints: GET /api/cities → {cities:[sorted]}, GET /api/events?city=&category=&q= combined filters, POST /api/events/{id}/book (Bearer) with body {date?,items:[{name,price,quantity}],attendee_name,attendee_mobile,coupon?} → {ticket, subtotal, fees(50 when subtotal>0), total}; 400 if all quantities are 0, 404 on bad event, 401 without auth.",
+  "rca_of_issue": "No production bugs. Only pre-existing cosmetic RN-Web deprecation warnings on web preview (shadow*, pointerEvents, useNativeDriver fallback). These do not affect native builds."
+}

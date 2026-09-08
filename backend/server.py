@@ -97,6 +97,10 @@ class Ticket(BaseModel):
     currency: str = "INR"
     qr_data: str
     status: str = "confirmed"
+    items: List[dict] = Field(default_factory=list)
+    attendee_name: str = ""
+    attendee_mobile: str = ""
+    fees: float = 0.0
     purchased_at: datetime = Field(default_factory=now_utc)
 
 
@@ -121,6 +125,20 @@ class SessionRequest(BaseModel):
 class ReserveRequest(BaseModel):
     quantity: int = 1
     section: str = "GENERAL"
+
+
+class BookItem(BaseModel):
+    name: str
+    price: float
+    quantity: int
+
+
+class BookRequest(BaseModel):
+    date: Optional[str] = None
+    items: List[BookItem]
+    attendee_name: str = ""
+    attendee_mobile: str = ""
+    coupon: Optional[str] = None
 
 
 class ChatRequest(BaseModel):
@@ -281,10 +299,13 @@ async def get_categories():
 async def list_events(
     q: Optional[str] = Query(None),
     category: Optional[str] = Query(None),
+    city: Optional[str] = Query(None),
 ):
     query: dict = {}
     if category and category.lower() != "all":
         query["category"] = category
+    if city and city.lower() != "all":
+        query["city"] = city
     if q:
         query["$or"] = [
             {"title": {"$regex": q, "$options": "i"}},
@@ -295,6 +316,12 @@ async def list_events(
         ]
     events = await db.events.find(query, {"_id": 0}).sort("date", 1).to_list(200)
     return {"events": events}
+
+
+@api_router.get("/cities")
+async def get_cities():
+    cities = await db.events.distinct("city")
+    return {"cities": sorted(cities)}
 
 
 @api_router.get("/events/{event_id}")
@@ -364,6 +391,56 @@ async def reserve_ticket(event_id: str, body: ReserveRequest, user: CurrentUser)
     out = ticket.model_dump()
     out["purchased_at"] = out["purchased_at"].isoformat()
     return {"ticket": out}
+
+
+@api_router.post("/events/{event_id}/book")
+async def book_tickets(event_id: str, body: BookRequest, user: CurrentUser):
+    event = await db.events.find_one({"event_id": event_id}, {"_id": 0})
+    if not event:
+        raise HTTPException(status_code=404, detail="Event not found")
+
+    selected = [i for i in body.items if i.quantity > 0]
+    total_qty = sum(i.quantity for i in selected)
+    if total_qty == 0:
+        raise HTTPException(status_code=400, detail="Please select at least one ticket")
+    if total_qty > 20:
+        raise HTTPException(status_code=400, detail="Maximum 20 tickets per booking")
+
+    subtotal = round(sum(i.price * i.quantity for i in selected), 2)
+    fees = 50.0 if subtotal > 0 else 0.0
+    total = round(subtotal + fees, 2)
+
+    ticket_id = f"tk_{uuid.uuid4().hex[:14]}"
+    seat_hash = hashlib.sha256(ticket_id.encode()).hexdigest()[:6].upper()
+    row = chr(65 + (int(seat_hash, 16) % 20))
+    num = (int(seat_hash, 16) % 40) + 1
+    summary = ", ".join(f"{i.name} ×{i.quantity}" for i in selected)
+
+    ticket = Ticket(
+        ticket_id=ticket_id,
+        user_id=user["user_id"],
+        event_id=event_id,
+        event_title=event["title"],
+        event_venue=event["venue"],
+        event_city=event["city"],
+        event_date=body.date or event["date"],
+        event_image=event["image_url"],
+        section=summary,
+        seat=f"{row}{num}",
+        quantity=total_qty,
+        price_paid=total,
+        currency=event.get("currency", "INR"),
+        qr_data=f"EVENTRA|{ticket_id}|{user['user_id']}|{event_id}",
+        items=[i.model_dump() for i in selected],
+        attendee_name=body.attendee_name.strip(),
+        attendee_mobile=body.attendee_mobile.strip(),
+        fees=fees,
+    )
+    await db.tickets.insert_one(ticket.model_dump())
+    await db.events.update_one({"event_id": event_id}, {"$inc": {"popularity": total_qty}})
+    out = ticket.model_dump()
+    out["purchased_at"] = out["purchased_at"].isoformat()
+    return {"ticket": out, "subtotal": subtotal, "fees": fees, "total": total}
 
 
 @api_router.get("/tickets")

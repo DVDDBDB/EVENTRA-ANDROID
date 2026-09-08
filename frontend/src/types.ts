@@ -33,6 +33,10 @@ export type TicketItem = {
   currency: string;
   qr_data: string;
   status: string;
+  items?: { name: string; price: number; quantity: number }[];
+  attendee_name?: string;
+  attendee_mobile?: string;
+  fees?: number;
   purchased_at: string;
 };
 

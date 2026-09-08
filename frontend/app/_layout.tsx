@@ -46,6 +46,8 @@ function AuthGate() {
       <Stack.Screen name="login" />
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="event/[id]" options={{ presentation: "card" }} />
+      <Stack.Screen name="booking/[id]" options={{ presentation: "card" }} />
+      <Stack.Screen name="assistant" options={{ presentation: "card" }} />
     </Stack>
   );
 }

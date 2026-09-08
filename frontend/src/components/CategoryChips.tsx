@@ -48,9 +48,9 @@ const useStyles = makeStyles((t) => ({
     borderWidth: 1,
     borderColor: t.colors.border,
   },
-  chipActive: { backgroundColor: t.colors.brandSecondary, borderColor: t.colors.brandSecondary },
+  chipActive: { backgroundColor: t.colors.brandPrimary, borderColor: t.colors.brandPrimary },
   chipIdle: { backgroundColor: t.colors.surface },
   text: { fontFamily: fonts.bodyMedium, fontSize: 14 },
-  textActive: { color: t.colors.onBrandSecondary },
+  textActive: { color: t.colors.onBrand },
   textIdle: { color: t.colors.mutedStrong },
 }));

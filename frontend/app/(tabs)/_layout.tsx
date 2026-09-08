@@ -1,12 +1,7 @@
 import React from "react";
 import { Platform } from "react-native";
 import { Tabs } from "expo-router";
-import {
-  MagnifyingGlass,
-  Sparkle,
-  Ticket,
-  User,
-} from "phosphor-react-native";
+import { House, MagnifyingGlass, Ticket, User } from "phosphor-react-native";
 import { colors, fonts } from "@/src/theme";
 
 const isIOS26 =
@@ -32,29 +27,29 @@ function ClassicTabs() {
       <Tabs.Screen
         name="index"
         options={{
-          title: "Discover",
-          tabBarIcon: ({ color }) => <MagnifyingGlass size={24} color={color} weight="bold" />,
+          title: "Home",
+          tabBarIcon: ({ color, focused }) => <House size={24} color={color} weight={focused ? "fill" : "regular"} />,
         }}
       />
       <Tabs.Screen
-        name="assistant"
+        name="explore"
         options={{
-          title: "Ask AI",
-          tabBarIcon: ({ color }) => <Sparkle size={24} color={color} weight="fill" />,
+          title: "Explore",
+          tabBarIcon: ({ color }) => <MagnifyingGlass size={24} color={color} weight="bold" />,
         }}
       />
       <Tabs.Screen
         name="tickets"
         options={{
           title: "Tickets",
-          tabBarIcon: ({ color }) => <Ticket size={24} color={color} weight="bold" />,
+          tabBarIcon: ({ color, focused }) => <Ticket size={24} color={color} weight={focused ? "fill" : "regular"} />,
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
           title: "Profile",
-          tabBarIcon: ({ color }) => <User size={24} color={color} weight="bold" />,
+          tabBarIcon: ({ color, focused }) => <User size={24} color={color} weight={focused ? "fill" : "regular"} />,
         }}
       />
     </Tabs>
@@ -62,20 +57,16 @@ function ClassicTabs() {
 }
 
 function NativeTabsLayout() {
-  const {
-    NativeTabs,
-    Icon,
-    Label,
-  } = require("expo-router/unstable-native-tabs");
+  const { NativeTabs, Icon, Label } = require("expo-router/unstable-native-tabs");
   return (
     <NativeTabs>
       <NativeTabs.Trigger name="index">
-        <Icon sf="magnifyingglass" />
-        <Label>Discover</Label>
+        <Icon sf="house" />
+        <Label>Home</Label>
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="assistant">
-        <Icon sf="sparkles" />
-        <Label>Ask AI</Label>
+      <NativeTabs.Trigger name="explore">
+        <Icon sf="magnifyingglass" />
+        <Label>Explore</Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="tickets">
         <Icon sf="ticket" />

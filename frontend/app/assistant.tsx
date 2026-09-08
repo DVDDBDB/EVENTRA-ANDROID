@@ -4,7 +4,7 @@ import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
-import { PaperPlaneRight, Sparkle } from "phosphor-react-native";
+import { PaperPlaneRight, Sparkle, ArrowLeft } from "phosphor-react-native";
 import { api } from "@/src/api/client";
 import { EventItem } from "@/src/types";
 import { formatShortDate, formatPriceOnwards } from "@/src/format";
@@ -99,8 +99,13 @@ export default function Assistant() {
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Ask Eventra AI</Text>
-        <Text style={styles.headerSub}>Your personal event concierge</Text>
+        <Pressable testID="ai-back" onPress={() => router.back()} style={styles.backBtn} hitSlop={8}>
+          <ArrowLeft size={22} color={colors.onSurface} weight="bold" />
+        </Pressable>
+        <View>
+          <Text style={styles.headerTitle}>Ask Eventra AI</Text>
+          <Text style={styles.headerSub}>Your personal event concierge</Text>
+        </View>
       </View>
 
       <KeyboardAvoidingView
@@ -144,7 +149,7 @@ export default function Assistant() {
           />
         )}
 
-        <View style={[styles.inputBar, { paddingBottom: 12 }]}>
+        <View style={[styles.inputBar, { paddingBottom: insets.bottom + 12 }]}>
           <TextInput
             testID="ai-input"
             value={input}
@@ -171,25 +176,16 @@ export default function Assistant() {
 
 const useStyles = makeStyles((t) => ({
   root: { flex: 1, backgroundColor: t.colors.background },
-  header: { paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: t.colors.border },
-  headerTitle: { fontFamily: fonts.headingBold, fontSize: 22, color: t.colors.onSurface },
-  headerSub: { fontFamily: fonts.bodyMedium, fontSize: 13, color: t.colors.muted, marginTop: 2 },
+  header: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: t.colors.border },
+  backBtn: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: t.colors.surfaceSecondary },
+  headerTitle: { fontFamily: fonts.headingBold, fontSize: 20, color: t.colors.onSurface },
+  headerSub: { fontFamily: fonts.bodyMedium, fontSize: 12, color: t.colors.muted, marginTop: 1 },
   empty: { flex: 1, alignItems: "center", justifyContent: "center", padding: 28 },
   emptyIcon: { width: 64, height: 64, borderRadius: 20, backgroundColor: t.colors.brandSoft, alignItems: "center", justifyContent: "center", marginBottom: 18 },
   emptyTitle: { fontFamily: fonts.headingBold, fontSize: 24, textAlign: "center", color: t.colors.onSurface, marginBottom: 8 },
   emptySub: { fontFamily: fonts.bodyRegular, fontSize: 14, textAlign: "center", color: t.colors.muted, marginBottom: 24 },
   quickWrap: { alignSelf: "stretch", gap: 10 },
-  quickChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    borderWidth: 1,
-    borderColor: t.colors.border,
-    borderRadius: t.radius.md,
-    paddingVertical: 15,
-    paddingHorizontal: 16,
-    backgroundColor: t.colors.surface,
-  },
+  quickChip: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderColor: t.colors.border, borderRadius: t.radius.md, paddingVertical: 15, paddingHorizontal: 16, backgroundColor: t.colors.surface },
   quickText: { fontFamily: fonts.bodyMedium, fontSize: 14, color: t.colors.onSurface },
   msgRow: { gap: 10 },
   bubble: { padding: 14, borderRadius: t.radius.lg, maxWidth: "88%" },
@@ -208,38 +204,8 @@ const useStyles = makeStyles((t) => ({
   eventPrice: { fontFamily: fonts.bodyBold, fontSize: 13, color: t.colors.brand },
   typing: { flexDirection: "row", alignItems: "center", gap: 8 },
   typingText: { fontFamily: fonts.bodyMedium, fontSize: 13, color: t.colors.muted },
-  inputBar: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    gap: 10,
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: t.colors.border,
-    backgroundColor: t.colors.surface,
-  },
-  input: {
-    flex: 1,
-    minHeight: 48,
-    maxHeight: 120,
-    borderWidth: 1,
-    borderColor: t.colors.border,
-    borderRadius: t.radius.xl,
-    paddingHorizontal: 16,
-    paddingTop: 13,
-    paddingBottom: 13,
-    fontFamily: fonts.bodyMedium,
-    fontSize: 15,
-    color: t.colors.onSurface,
-    backgroundColor: t.colors.surface,
-  },
-  sendBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: t.colors.brandPrimary,
-  },
+  inputBar: { flexDirection: "row", alignItems: "flex-end", gap: 10, paddingHorizontal: 20, paddingTop: 12, borderTopWidth: 1, borderTopColor: t.colors.border, backgroundColor: t.colors.surface },
+  input: { flex: 1, minHeight: 48, maxHeight: 120, borderWidth: 1, borderColor: t.colors.border, borderRadius: t.radius.xl, paddingHorizontal: 16, paddingTop: 13, paddingBottom: 13, fontFamily: fonts.bodyMedium, fontSize: 15, color: t.colors.onSurface, backgroundColor: t.colors.surface },
+  sendBtn: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: t.colors.brandPrimary },
   sendDisabled: { opacity: 0.4 },
 }));

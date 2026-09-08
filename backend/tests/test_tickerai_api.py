@@ -37,7 +37,7 @@ def auth_headers(demo_token):
 def test_root(http):
     r = http.get(f"{API}/", timeout=15)
     assert r.status_code == 200
-    assert "TickerAI" in r.json().get("message", "")
+    assert "Eventra" in r.json().get("message", "")
 
 
 # ---------------- Auth ----------------
@@ -141,7 +141,7 @@ class TestTickets:
         for k in ("ticket_id", "seat", "section", "qr_data", "quantity", "price_paid"):
             assert k in t
         assert t["section"] == "GA"
-        assert t["qr_data"].startswith("TICKERAI|")
+        assert t["qr_data"].startswith("EVENTRA|")
         # verify listing
         lst = http.get(f"{API}/tickets", headers=auth_headers)
         assert lst.status_code == 200
@@ -259,3 +259,118 @@ class TestFavorites:
     def test_favorite_bad_event(self, http, auth_headers):
         r = http.post(f"{API}/events/does_not_exist/favorite", headers=auth_headers)
         assert r.status_code == 404
+
+
+# ---------------- NEW: Cities & city filter ----------------
+class TestCities:
+    def test_cities_list(self, http):
+        r = http.get(f"{API}/cities")
+        assert r.status_code == 200
+        data = r.json()
+        assert "cities" in data
+        cities = data["cities"]
+        assert isinstance(cities, list) and len(cities) >= 5
+        # sorted
+        assert cities == sorted(cities)
+        for expected in ("Ahmedabad", "Mumbai", "Bengaluru"):
+            assert expected in cities
+
+    def test_events_city_filter(self, http):
+        r = http.get(f"{API}/events", params={"city": "Ahmedabad"})
+        assert r.status_code == 200
+        events = r.json()["events"]
+        assert len(events) >= 1
+        assert all(e["city"] == "Ahmedabad" for e in events)
+
+    def test_events_city_and_category_filter(self, http):
+        r = http.get(f"{API}/events", params={"city": "Ahmedabad", "category": "Music"})
+        assert r.status_code == 200
+        events = r.json()["events"]
+        assert len(events) >= 1
+        for e in events:
+            assert e["city"] == "Ahmedabad"
+            assert e["category"] == "Music"
+
+
+# ---------------- NEW: Booking endpoint ----------------
+class TestBooking:
+    def test_book_requires_auth(self, http):
+        events = http.get(f"{API}/events").json()["events"]
+        eid = events[0]["event_id"]
+        r = http.post(f"{API}/events/{eid}/book",
+                      json={"items": [{"name": "General", "price": 499, "quantity": 1}]})
+        assert r.status_code == 401
+
+    def test_book_bad_event(self, http, auth_headers):
+        r = http.post(f"{API}/events/does_not_exist/book",
+                      json={"items": [{"name": "General", "price": 499, "quantity": 1}]},
+                      headers=auth_headers)
+        assert r.status_code == 404
+
+    def test_book_zero_quantity_rejected(self, http, auth_headers):
+        events = http.get(f"{API}/events").json()["events"]
+        eid = events[0]["event_id"]
+        r = http.post(f"{API}/events/{eid}/book",
+                      json={"items": [
+                          {"name": "General", "price": 499, "quantity": 0},
+                          {"name": "VIP", "price": 999, "quantity": 0},
+                      ]}, headers=auth_headers)
+        assert r.status_code == 400
+
+    def test_book_success_and_persists_in_tickets(self, http, auth_headers):
+        events = http.get(f"{API}/events").json()["events"]
+        eid = events[0]["event_id"]
+        payload = {
+            "date": "2026-08-21",
+            "items": [
+                {"name": "General", "price": 499, "quantity": 2},
+                {"name": "VIP", "price": 999, "quantity": 0},
+            ],
+            "attendee_name": "TEST Booker",
+            "attendee_mobile": "9999999999",
+        }
+        r = http.post(f"{API}/events/{eid}/book", json=payload, headers=auth_headers)
+        assert r.status_code == 200, r.text
+        data = r.json()
+        # subtotal + fees(50) + total math
+        assert data["subtotal"] == 998.0, data
+        assert data["fees"] == 50.0
+        assert data["total"] == 1048.0
+        t = data["ticket"]
+        for k in ("ticket_id", "seat", "section", "qr_data", "quantity", "price_paid",
+                  "items", "attendee_name", "attendee_mobile", "fees"):
+            assert k in t, f"missing {k}"
+        assert t["quantity"] == 2
+        assert t["price_paid"] == 1048.0
+        assert t["fees"] == 50.0
+        assert t["attendee_name"] == "TEST Booker"
+        assert t["attendee_mobile"] == "9999999999"
+        assert t["qr_data"].startswith("EVENTRA|")
+        # Only non-zero items retained
+        assert len(t["items"]) == 1 and t["items"][0]["name"] == "General"
+
+        # verify visible in GET /tickets
+        lst = http.get(f"{API}/tickets", headers=auth_headers)
+        assert lst.status_code == 200
+        tickets = lst.json()["tickets"]
+        assert any(x["ticket_id"] == t["ticket_id"] for x in tickets)
+
+    def test_book_mixed_items_fees_applied_once(self, http, auth_headers):
+        events = http.get(f"{API}/events").json()["events"]
+        eid = events[1]["event_id"]
+        payload = {
+            "items": [
+                {"name": "General", "price": 200, "quantity": 1},
+                {"name": "VIP", "price": 500, "quantity": 2},
+            ],
+            "attendee_name": "TEST Mixed",
+            "attendee_mobile": "9000000000",
+        }
+        r = http.post(f"{API}/events/{eid}/book", json=payload, headers=auth_headers)
+        assert r.status_code == 200
+        data = r.json()
+        # 200 + 1000 = 1200; +50 = 1250
+        assert data["subtotal"] == 1200.0
+        assert data["fees"] == 50.0
+        assert data["total"] == 1250.0
+        assert data["ticket"]["quantity"] == 3

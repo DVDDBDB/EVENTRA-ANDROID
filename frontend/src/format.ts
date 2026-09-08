@@ -10,6 +10,16 @@ export function formatShortDate(iso: string): string {
   return dayjs(iso).format("ddd, D MMM");
 }
 
+export function formatDayMonth(iso: string): string {
+  // e.g. "17 Oct"
+  return dayjs(iso).format("D MMM");
+}
+
+export function formatDateTime(iso: string): string {
+  // e.g. "17 Oct 2026 • 7:00 PM"
+  return dayjs(iso).format("D MMM YYYY • h:mm A");
+}
+
 export function formatDay(iso: string): string {
   return dayjs(iso).format("D");
 }

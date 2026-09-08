@@ -46,6 +46,15 @@ Note: The referenced "Oauth Integration 11" backend/database was NOT present in 
 - [x] All screens re-skinned (login, discover, ask AI, tickets, profile, event detail) + tab bar.
 - [x] Tested: 26/26 backend pytest + full frontend E2E (incl. favorites), all green.
 
+## Native redesign to reference image (2026-09)
+- Source: user-provided 3-screen native concept (Discover/Home, Event details, Booking).
+- [x] Restructured bottom tabs to Home / Explore / Tickets / Profile; AI assistant moved to a pushed screen (/assistant) accessed from Explore's "Ask Eventra AI" banner.
+- [x] New Home screen: Eventra logo + location selector (city modal, filters feed), search bar, category chips (active = red), "Make tonight a memory." headline, full-bleed hero card with floating red arrow, "Weekend picks" 2-col grid, heart favorites.
+- [x] Refined Event details: circular back/heart/share, Eventra watermark, category+tag chips, date/venue rows, About, "Good to know" 4-icon row, sticky "Select tickets" → Booking.
+- [x] New full Booking screen: event summary, date dropdown, General/VIP ticket steppers, live Price details (subtotal + ₹50 fees + total), Apply coupon, attendee name + mobile (+91), sticky "Continue to payment · ₹total".
+- [x] Backend: GET /api/cities, city filter on /api/events, POST /api/events/{id}/book (creates ticket, computes subtotal/fees/total).
+- [x] Tested: 34/34 backend pytest + full frontend E2E, all green.
+
 ## Backlog / Remaining
 - P1: Save/favorite events; filter by city/date.
 - P1: Ticket transfer / add-to-wallet (Apple/Google Wallet — needs native build).
