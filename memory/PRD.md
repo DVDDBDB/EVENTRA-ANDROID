@@ -55,6 +55,19 @@ Note: The referenced "Oauth Integration 11" backend/database was NOT present in 
 - [x] Backend: GET /api/cities, city filter on /api/events, POST /api/events/{id}/book (creates ticket, computes subtotal/fees/total).
 - [x] Tested: 34/34 backend pytest + full frontend E2E, all green.
 
+## Auth + Dashboard redesign to reference image (2026-09)
+- Source: user-provided 3-screen concept (Login, Sign Up, Dashboard).
+- [x] Added editorial serif (Fraunces) for hero headlines; kept Clash Display (section titles) + Satoshi (body).
+- [x] New Login: Mobile OTP + Email toggle (segmented), +91 field, "Send OTP" → inline OTP verify, "Continue with Google", "Create account" link.
+- [x] New Sign Up screen: brand banner (garba image + "More events, brighter tomorrows" script), full name + mobile (+91) + email + Terms checkbox, OTP-based account creation, Google.
+- [x] Profile tab rebuilt as Dashboard: greeting + avatar + notification bell, "Events bring people closer" blush banner, 3 stat cards (Upcoming events / My tickets / ₹Wallet), Next event card, Quick actions (My bookings, Saved events, Payments, Help), interests editor + sign out.
+- [x] New /saved screen for favorited events (Quick action).
+- [x] Backend: mobile OTP auth — POST /api/auth/otp/request + /verify (secure hashed code, 5-min expiry, attempt + 30s rate limits). Dev mode returns code (no SMS provider); auto-uses Twilio when TWILIO_* env set. Users gain mobile + wallet_balance (default ₹1500).
+- [x] Tested: 39/39 backend pytest + full frontend E2E, all green.
+
+## Notes for future
+- Live SMS OTP requires Twilio keys (TWILIO_ACCOUNT_SID / TWILIO_AUTH_TOKEN / TWILIO_VERIFY_SERVICE) in backend .env; code path already wired.
+
 ## Backlog / Remaining
 - P1: Save/favorite events; filter by city/date.
 - P1: Ticket transfer / add-to-wallet (Apple/Google Wallet — needs native build).

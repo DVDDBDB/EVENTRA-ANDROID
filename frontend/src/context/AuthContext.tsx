@@ -17,6 +17,8 @@ export type AppUser = {
   email: string;
   name: string;
   picture?: string | null;
+  mobile?: string | null;
+  wallet_balance?: number;
   interests: string[];
   auth_provider: string;
 };
@@ -26,6 +28,8 @@ type AuthContextType = {
   loading: boolean;
   loginEmail: (email: string, password: string) => Promise<void>;
   registerEmail: (email: string, password: string, name: string) => Promise<void>;
+  requestOtp: (mobile: string) => Promise<{ dev_mode: boolean; dev_otp?: string }>;
+  verifyOtp: (mobile: string, otp: string, name?: string, email?: string) => Promise<void>;
   loginGoogle: () => Promise<void>;
   logout: () => Promise<void>;
   updateInterests: (interests: string[]) => Promise<void>;
@@ -109,6 +113,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(res.user);
   };
 
+  const requestOtp = async (mobile: string) => {
+    return api.post<{ dev_mode: boolean; dev_otp?: string }>("/auth/otp/request", { mobile });
+  };
+
+  const verifyOtp = async (mobile: string, otp: string, name?: string, email?: string) => {
+    const res = await api.post<{ session_token: string; user: AppUser }>("/auth/otp/verify", {
+      mobile,
+      otp,
+      name,
+      email,
+    });
+    await persistToken(res.session_token);
+    setUser(res.user);
+  };
+
   const loginGoogle = async () => {
     const redirectUrl =
       Platform.OS === "web" ? window.location.origin + "/" : Linking.createURL("");
@@ -158,6 +177,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loading,
         loginEmail,
         registerEmail,
+        requestOtp,
+        verifyOtp,
         loginGoogle,
         logout,
         updateInterests,

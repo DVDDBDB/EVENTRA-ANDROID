@@ -24,7 +24,7 @@ function AuthGate() {
 
   useEffect(() => {
     if (loading) return;
-    const inAuth = segments[0] === "login";
+    const inAuth = segments[0] === "login" || segments[0] === "signup";
     if (!user && !inAuth) router.replace("/login");
     else if (user && inAuth) router.replace("/(tabs)");
   }, [user, loading, segments, router]);
@@ -44,10 +44,12 @@ function AuthGate() {
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="login" />
+      <Stack.Screen name="signup" options={{ presentation: "card" }} />
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="event/[id]" options={{ presentation: "card" }} />
       <Stack.Screen name="booking/[id]" options={{ presentation: "card" }} />
       <Stack.Screen name="assistant" options={{ presentation: "card" }} />
+      <Stack.Screen name="saved" options={{ presentation: "card" }} />
     </Stack>
   );
 }
@@ -62,6 +64,10 @@ export default function RootLayout() {
     "Satoshi-Medium": require("../assets/fonts/Satoshi-Medium.ttf"),
     "Satoshi-Bold": require("../assets/fonts/Satoshi-Bold.ttf"),
     "Satoshi-Black": require("../assets/fonts/Satoshi-Black.ttf"),
+    "Fraunces-Regular": require("../assets/fonts/Fraunces-400.ttf"),
+    "Fraunces-Medium": require("../assets/fonts/Fraunces-500.ttf"),
+    "Fraunces-Semibold": require("../assets/fonts/Fraunces-600.ttf"),
+    "Fraunces-Bold": require("../assets/fonts/Fraunces-700.ttf"),
   });
 
   if (!fontsLoaded) {

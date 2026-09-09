@@ -292,6 +292,84 @@ class TestCities:
             assert e["category"] == "Music"
 
 
+# ---------------- NEW: Mobile OTP auth ----------------
+import time as _time
+
+
+def _fresh_mobile():
+    return f"98{_time.time_ns() % 100000000:08d}"[:10]
+
+
+class TestMobileOTP:
+    def test_otp_request_dev_mode_returns_dev_otp(self, http):
+        mobile = _fresh_mobile()
+        r = http.post(f"{API}/auth/otp/request", json={"mobile": mobile})
+        assert r.status_code == 200, r.text
+        data = r.json()
+        assert data["sent"] is True
+        assert data["dev_mode"] is True
+        assert "dev_otp" in data and len(data["dev_otp"]) == 6 and data["dev_otp"].isdigit()
+
+    def test_otp_request_rate_limit_within_30s(self, http):
+        mobile = _fresh_mobile()
+        r1 = http.post(f"{API}/auth/otp/request", json={"mobile": mobile})
+        assert r1.status_code == 200
+        r2 = http.post(f"{API}/auth/otp/request", json={"mobile": mobile})
+        assert r2.status_code == 429
+
+    def test_otp_verify_wrong_code(self, http):
+        mobile = _fresh_mobile()
+        r = http.post(f"{API}/auth/otp/request", json={"mobile": mobile})
+        assert r.status_code == 200
+        v = http.post(f"{API}/auth/otp/verify", json={"mobile": mobile, "otp": "000000"})
+        assert v.status_code == 401
+
+    def test_otp_verify_creates_account_and_me_works(self, http):
+        mobile = _fresh_mobile()
+        r = http.post(f"{API}/auth/otp/request", json={"mobile": mobile})
+        assert r.status_code == 200
+        otp = r.json()["dev_otp"]
+        v = http.post(f"{API}/auth/otp/verify", json={
+            "mobile": mobile, "otp": otp, "name": "TEST OtpUser",
+            "email": f"TEST_otp_{uuid.uuid4().hex[:6]}@example.com",
+        })
+        assert v.status_code == 200, v.text
+        data = v.json()
+        assert data["session_token"].startswith("st_")
+        user = data["user"]
+        assert user["auth_provider"] == "mobile"
+        assert user["wallet_balance"] == 1500
+        assert user["mobile"].endswith(mobile)  # normalized to +91XXXXXXXXXX
+        assert user["mobile"].startswith("+91")
+        assert user["name"] == "TEST OtpUser"
+
+        # /auth/me works with OTP-issued token
+        me = http.get(f"{API}/auth/me",
+                      headers={"Authorization": f"Bearer {data['session_token']}"})
+        assert me.status_code == 200
+        mu = me.json()["user"]
+        assert mu["mobile"] == user["mobile"]
+        assert mu["wallet_balance"] == 1500
+
+    def test_otp_verify_existing_user_logs_in(self, http):
+        mobile = _fresh_mobile()
+        # first signup
+        r1 = http.post(f"{API}/auth/otp/request", json={"mobile": mobile})
+        otp1 = r1.json()["dev_otp"]
+        v1 = http.post(f"{API}/auth/otp/verify", json={"mobile": mobile, "otp": otp1, "name": "TEST Once"})
+        assert v1.status_code == 200
+        first_uid = v1.json()["user"]["user_id"]
+
+        # wait 30s to bypass rate limit, then re-verify -> should log in same user
+        _time.sleep(31)
+        r2 = http.post(f"{API}/auth/otp/request", json={"mobile": mobile})
+        assert r2.status_code == 200, r2.text
+        otp2 = r2.json()["dev_otp"]
+        v2 = http.post(f"{API}/auth/otp/verify", json={"mobile": mobile, "otp": otp2})
+        assert v2.status_code == 200
+        assert v2.json()["user"]["user_id"] == first_uid
+
+
 # ---------------- NEW: Booking endpoint ----------------
 class TestBooking:
     def test_book_requires_auth(self, http):

@@ -51,6 +51,11 @@ export const fonts = {
   headingMedium: "ClashDisplay-Medium",
   headingSemibold: "ClashDisplay-Semibold",
   headingBold: "ClashDisplay-Bold",
+  // Editorial serif used for large hero headlines (matches reference).
+  serifRegular: "Fraunces-Regular",
+  serifMedium: "Fraunces-Medium",
+  serifSemibold: "Fraunces-Semibold",
+  serifBold: "Fraunces-Bold",
   bodyRegular: "Satoshi-Regular",
   bodyMedium: "Satoshi-Medium",
   bodyBold: "Satoshi-Bold",

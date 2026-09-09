@@ -1,0 +1,38 @@
+{
+  "summary": "Mobile OTP auth + Sign Up + Dashboard Profile round — backend 39/39 pytest green (5 new TestMobileOTP cases covering dev_mode dev_otp shape, 30s rate-limit 429, wrong-code 401, first-time signup creating user with auth_provider='mobile' + wallet_balance 1500 + mobile normalized to +91XXXXXXXXXX, /auth/me works with OTP-issued token, repeat verify logs in same user_id). Regression preserved: email register/login/me, favorites toggle+list, cities + city/category filter combos, events search+detail, reserve, booking math (subtotal + ₹50 fee + total), AI recommendations & chat. Frontend (390x844): Login Mobile tab -> Send OTP shows 'Demo OTP: ######' toast, Verify & continue signs the user in and lands on Home (Weekend picks visible). Profile Dashboard renders greeting 'Hi, Rohan!', bell, banner, 3 stat cards (My tickets counter, Wallet ₹1,500 hard-linked to user.wallet_balance), Quick actions grid; interests save works; Saved-events quick action opens /saved which shows the empty state 'No saved events yet' + 'Explore events' CTA; Sign out returns to Login. Email login (demo@tickerai.com / Demo1234) still lands on Home. 'Create account' link opens Sign Up; the screen renders the +91 mobile row, email, name and the Terms & Privacy checkbox. Note on Sign Up test: after logout the Login and Sign Up screens both remain mounted in the Expo Router web tree so two elements share testID='input-mobile' (and testID='input-otp'), causing Playwright to pick the hidden Login input first. Functionality via the backend contract is fully proven by TestMobileOTP.test_otp_verify_creates_account_and_me_works, but adding a unique testID (e.g. input-mobile-signup / input-otp-signup) is recommended for future E2E and screen readers.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "app/signup.tsx", "issue": "Shares testID 'input-mobile' and 'input-otp' with app/login.tsx; on web both routes stay in the DOM so selectors resolve to 2 elements. Rename Sign Up inputs (e.g. input-mobile-signup / input-otp-signup) for unique targeting.", "testID": "input-mobile", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "expo web (rn-web)", "issue": "Pre-existing cosmetic console warnings persist: 'shadow*' deprecated (use boxShadow), 'props.pointerEvents' deprecated (use style.pointerEvents), 'Animated: useNativeDriver is not supported ... Falling back to JS-based animation.'. Non-blocking on native builds."}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_tickerai_api.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "Frontend: rename the Sign Up screen inputs to unique testIDs (input-mobile-signup, input-otp-signup, input-email-signup, input-name-signup, verify-otp-signup, create-account already unique) so Playwright/a11y locators do not collide with the still-mounted Login route on web.",
+    "Optional: silence RN-Web deprecation warnings by migrating shadow* to boxShadow via Platform.select and gating useNativeDriver:true with Platform.OS !== 'web'."
+  ],
+  "critical_code_review_comments": [
+    "server.py grew to ~843 lines with OTP endpoints — still monolithic; consider splitting auth (email/google/otp), events, tickets, ai into routers.",
+    "otp_verify: when body.email is provided and already belongs to another account, the code silently falls back to the synthetic +91XXXXXXXXXX@otp.eventra email without informing the caller. Consider returning a 409 or a hint so the client can offer 'link accounts'.",
+    "otp_verify: normalize_mobile prepends '+' unconditionally at the end; for non-Indian numbers passing 10 digits, it forces +91. Fine for MVP (India-only), but document the assumption or add explicit country handling.",
+    "OTP TTL uses MongoDB TTL index on expires_at — good. dev_otp is only returned when TWILIO not configured; in production TWILIO_ENABLED path this is safe.",
+    "user_public exposes wallet_balance always; ensure sensitive fields never leak (verified: password_hash, sessions excluded)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_tickerai_api.py (added TestMobileOTP with 5 tests: dev_mode dev_otp shape, 30s rate-limit 429, wrong-code 401, first-time signup + /me flow, repeat login preserves user_id)"
+  ],
+  "success_rate": {"backend": "100% (39/39)", "frontend": "~95% — Login (Mobile OTP + Email) + Profile Dashboard (greeting, wallet ₹1,500, stat cards, quick actions, interests, sign out) + Saved empty state fully verified. Sign Up final Verify step could not be automated due to duplicate testIDs between Login and Signup on web; underlying API contract is validated by backend TestMobileOTP.test_otp_verify_creates_account_and_me_works."},
+  "seed_data_creation": "Backend tests created transient TEST_ OTP users during TestMobileOTP (mobile-only accounts with wallet 1500). One frontend interactive login as demo@tickerai.com and one OTP login for mobile 9876543210 (existing/new mobile user). Interests updated for demo user (Music).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Backend new endpoints: POST /api/auth/otp/request {mobile:string(10 digits or +91XXXXXXXXXX)} -> 200 {sent:true, dev_mode:true, dev_otp:'######', mobile:'+91...'} in preview (no Twilio). Rate-limit: repeat request within 30s -> 429. POST /api/auth/otp/verify {mobile, otp, name?, email?} -> 200 {session_token, user} with user.auth_provider='mobile', user.wallet_balance=1500, user.mobile normalized to +91XXXXXXXXXX. Wrong code -> 401. If verify with existing mobile -> logs same user in (user_id preserved). user_public now surfaces mobile and wallet_balance for all providers. Frontend testIDs — Login: tab-mobile, tab-email, input-mobile, send-otp, input-otp, verify-otp, resend-otp, input-email, input-password, email-login, google-button, go-signup. Sign Up: input-name, input-mobile, input-email, agree-checkbox, create-account, input-otp, verify-otp, google-button, go-login. Profile: notif-bell, banner, stat-{0..2}, see-all, next-event, qa-{0..3} (0=My bookings->Tickets, 1=Saved events->/saved, 2=Payments toast, 3=Help toast), interest-{category_lower}, save-interests, logout-button. Saved: back-button. NOTE: Login and Sign Up share testIDs input-mobile and input-otp — main agent should rename Sign Up copies to '-signup' suffix to disambiguate on web.",
+  "rca_of_issue": "No production bug. Duplicate testID between Login and Sign Up on Expo Router web (both remain mounted) is a test-observability issue; fix by suffixing Sign Up inputs with '-signup'. Backend OTP flow works end-to-end (39/39 tests). Preview runs in dev mode because TWILIO_* not configured — expected; when Twilio env vars are set, backend switches automatically and stops returning dev_otp."
+}

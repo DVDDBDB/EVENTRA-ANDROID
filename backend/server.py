@@ -7,6 +7,7 @@ import json
 import logging
 import uuid
 import hashlib
+import secrets
 from pathlib import Path
 from typing import List, Optional, Annotated, Any
 from datetime import datetime, timezone, timedelta
@@ -122,6 +123,17 @@ class SessionRequest(BaseModel):
     session_id: str
 
 
+class OtpRequest(BaseModel):
+    mobile: str
+
+
+class OtpVerify(BaseModel):
+    mobile: str
+    otp: str
+    name: Optional[str] = None
+    email: Optional[str] = None
+
+
 class ReserveRequest(BaseModel):
     quantity: int = 1
     section: str = "GENERAL"
@@ -178,9 +190,11 @@ async def create_session(user_id: str) -> str:
 def user_public(u: dict) -> dict:
     return {
         "user_id": u["user_id"],
-        "email": u["email"],
+        "email": u.get("email", ""),
         "name": u.get("name", ""),
         "picture": u.get("picture"),
+        "mobile": u.get("mobile"),
+        "wallet_balance": u.get("wallet_balance", 1500),
         "interests": u.get("interests", []),
         "favorites": u.get("favorites", []),
         "auth_provider": u.get("auth_provider", "email"),
@@ -261,6 +275,112 @@ async def google_session(body: SessionRequest):
         await db.users.insert_one(user)
 
     token = await create_session(user_id)
+    return {"session_token": token, "user": user_public(user)}
+
+
+TWILIO_SID = os.environ.get("TWILIO_ACCOUNT_SID")
+TWILIO_TOKEN = os.environ.get("TWILIO_AUTH_TOKEN")
+TWILIO_VERIFY = os.environ.get("TWILIO_VERIFY_SERVICE")
+TWILIO_ENABLED = bool(TWILIO_SID and TWILIO_TOKEN and TWILIO_VERIFY)
+
+
+def normalize_mobile(raw: str) -> str:
+    digits = "".join(ch for ch in raw if ch.isdigit() or ch == "+")
+    digits = digits.replace("+", "")
+    if len(digits) == 10:
+        return "+91" + digits
+    if digits.startswith("91") and len(digits) == 12:
+        return "+" + digits
+    return "+" + digits
+
+
+@api_router.post("/auth/otp/request")
+async def otp_request(body: OtpRequest):
+    mobile = normalize_mobile(body.mobile)
+    if len(mobile) < 12:
+        raise HTTPException(status_code=400, detail="Please enter a valid mobile number")
+
+    existing = await db.otp_codes.find_one({"mobile": mobile}, sort=[("created_at", -1)])
+    if existing and (now_utc() - ensure_aware(existing["created_at"])).total_seconds() < 30:
+        raise HTTPException(status_code=429, detail="Please wait a moment before requesting another code")
+
+    code = f"{secrets.randbelow(1000000):06d}"
+    await db.otp_codes.delete_many({"mobile": mobile})
+    await db.otp_codes.insert_one({
+        "mobile": mobile,
+        "code_hash": hashlib.sha256(code.encode()).hexdigest(),
+        "attempts": 0,
+        "created_at": now_utc(),
+        "expires_at": now_utc() + timedelta(minutes=5),
+    })
+
+    if TWILIO_ENABLED:
+        try:
+            from twilio.rest import Client as TwilioClient
+            tw = TwilioClient(TWILIO_SID, TWILIO_TOKEN)
+            tw.verify.v2.services(TWILIO_VERIFY).verifications.create(to=mobile, channel="sms")
+        except Exception as e:
+            logger.error(f"Twilio send failed: {e}")
+            raise HTTPException(status_code=502, detail="Could not send OTP right now")
+        return {"sent": True, "dev_mode": False, "mobile": mobile}
+
+    # Dev mode: no SMS provider configured — return code so the flow is testable.
+    logger.info(f"[DEV OTP] {mobile} -> {code}")
+    return {"sent": True, "dev_mode": True, "dev_otp": code, "mobile": mobile}
+
+
+@api_router.post("/auth/otp/verify")
+async def otp_verify(body: OtpVerify):
+    mobile = normalize_mobile(body.mobile)
+
+    if TWILIO_ENABLED:
+        try:
+            from twilio.rest import Client as TwilioClient
+            tw = TwilioClient(TWILIO_SID, TWILIO_TOKEN)
+            check = tw.verify.v2.services(TWILIO_VERIFY).verification_checks.create(to=mobile, code=body.otp)
+            if check.status != "approved":
+                raise HTTPException(status_code=401, detail="Invalid or expired code")
+        except HTTPException:
+            raise
+        except Exception:
+            raise HTTPException(status_code=401, detail="Invalid or expired code")
+    else:
+        record = await db.otp_codes.find_one({"mobile": mobile}, sort=[("created_at", -1)])
+        if not record:
+            raise HTTPException(status_code=401, detail="Please request a code first")
+        if ensure_aware(record["expires_at"]) < now_utc():
+            raise HTTPException(status_code=401, detail="Code expired, please request a new one")
+        if record.get("attempts", 0) >= 5:
+            raise HTTPException(status_code=429, detail="Too many attempts, request a new code")
+        if hashlib.sha256(body.otp.encode()).hexdigest() != record["code_hash"]:
+            await db.otp_codes.update_one({"_id": record["_id"]}, {"$inc": {"attempts": 1}})
+            raise HTTPException(status_code=401, detail="Incorrect code")
+
+    await db.otp_codes.delete_many({"mobile": mobile})
+
+    user = await db.users.find_one({"mobile": mobile})
+    if not user:
+        user_id = f"user_{uuid.uuid4().hex[:12]}"
+        chosen_email = f"{mobile.replace('+', '')}@otp.eventra"
+        if body.email and body.email.strip():
+            candidate = body.email.strip().lower()
+            if not await db.users.find_one({"email": candidate}):
+                chosen_email = candidate
+        user = User(
+            user_id=user_id,
+            email=chosen_email,
+            name=(body.name or "").strip() or "Guest",
+            auth_provider="mobile",
+        ).model_dump()
+        user["mobile"] = mobile
+        user["wallet_balance"] = 1500
+        await db.users.insert_one(user)
+    else:
+        if body.name and body.name.strip():
+            await db.users.update_one({"user_id": user["user_id"]}, {"$set": {"name": body.name.strip()}})
+            user["name"] = body.name.strip()
+
+    token = await create_session(user["user_id"])
     return {"session_token": token, "user": user_public(user)}
 
 
@@ -696,6 +816,8 @@ async def startup():
     await db.user_sessions.create_index("expires_at", expireAfterSeconds=0)
     await db.events.create_index("event_id", unique=True)
     await db.tickets.create_index("user_id")
+    await db.otp_codes.create_index("mobile")
+    await db.otp_codes.create_index("expires_at", expireAfterSeconds=0)
     await seed_events()
 
 
