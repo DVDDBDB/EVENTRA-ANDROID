@@ -7,7 +7,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import {
   MagnifyingGlass,
-  Ticket,
   MapPin,
   CaretDown,
   Heart,
@@ -15,6 +14,7 @@ import {
   Check,
 } from "phosphor-react-native";
 import { api } from "@/src/api/client";
+import BrandMark from "@/src/components/BrandMark";
 import { EventItem } from "@/src/types";
 import { formatDayMonth, formatPrice } from "@/src/format";
 import { useFavorites, useToggleFavorite } from "@/src/hooks/useFavorites";
@@ -70,9 +70,7 @@ export default function Home() {
         {/* Header */}
         <View style={styles.header}>
           <View style={styles.brandRow}>
-            <View style={styles.logoMark}>
-              <Ticket size={16} color={colors.onBrand} weight="fill" />
-            </View>
+            <BrandMark height={26} />
             <Text style={styles.brand}>EventVexa</Text>
           </View>
           <Pressable testID="location-selector" style={styles.locationPill} onPress={() => setCityOpen(true)}>

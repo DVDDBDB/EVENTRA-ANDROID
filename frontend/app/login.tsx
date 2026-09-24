@@ -3,10 +3,11 @@ import { View, Text, TextInput, Pressable } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { GoogleLogo, Ticket, CaretDown, EnvelopeSimple, Lock } from "phosphor-react-native";
+import { GoogleLogo, CaretDown, EnvelopeSimple, Lock } from "phosphor-react-native";
 import { useAuth } from "@/src/context/AuthContext";
 import { useToast } from "@/src/components/Toast";
 import AppButton from "@/src/components/BrutalButton";
+import BrandMark from "@/src/components/BrandMark";
 import { makeStyles, fonts, colors } from "@/src/theme";
 import { ApiError } from "@/src/api/client";
 
@@ -96,10 +97,7 @@ export default function Login() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.logoRow}>
-          <View style={styles.logoMark}>
-            <Ticket size={22} color={colors.onBrand} weight="fill" />
-          </View>
-          <Text style={styles.logoText}>EventVexa</Text>
+          <BrandMark height={48} />
         </View>
 
         <Text style={styles.headline}>Welcome back</Text>

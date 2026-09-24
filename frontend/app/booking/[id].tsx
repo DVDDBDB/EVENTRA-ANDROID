@@ -21,6 +21,8 @@ import { EventItem } from "@/src/types";
 import { formatDateTime, formatPrice } from "@/src/format";
 import { LoadingView, ErrorView } from "@/src/components/StateViews";
 import { useToast } from "@/src/components/Toast";
+import RazorpayCheckout from "@/src/components/RazorpayCheckout";
+import type { RazorpayOrder, RazorpayResult } from "@/src/components/RazorpayCheckout.types";
 import { makeStyles, fonts, colors } from "@/src/theme";
 
 export default function Booking() {
@@ -34,6 +36,7 @@ export default function Booking() {
   const [qty, setQty] = useState<{ general: number; vip: number }>({ general: 1, vip: 0 });
   const [name, setName] = useState("");
   const [mobile, setMobile] = useState("");
+  const [order, setOrder] = useState<RazorpayOrder | null>(null);
 
   const eventQuery = useQuery({
     queryKey: ["event", id],
@@ -55,21 +58,42 @@ export default function Booking() {
   const fees = subtotal > 0 ? 50 : 0;
   const total = subtotal + fees;
 
-  const book = useMutation({
-    mutationFn: () =>
-      api.post<{ ticket: unknown }>(`/events/${id}/book`, {
-        date: event?.date,
-        items: types.map((t) => ({ name: t.name, price: t.price, quantity: qty[t.key] })),
-        attendee_name: name,
-        attendee_mobile: mobile,
-      }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["tickets"] });
-      toast.show("Booking confirmed — check your wallet!", "success");
-      setTimeout(() => router.replace("/(tabs)/tickets"), 400);
-    },
+  const bookingPayload = () => ({
+    date: event?.date,
+    items: types.map((t) => ({ name: t.name, price: t.price, quantity: qty[t.key] })),
+    attendee_name: name,
+    attendee_mobile: mobile,
+  });
+
+  const onPaid = () => {
+    queryClient.invalidateQueries({ queryKey: ["tickets"] });
+    toast.show("Payment successful — check your wallet!", "success");
+    setTimeout(() => router.replace("/(tabs)/tickets"), 400);
+  };
+
+  // Free events: reserve instantly (no payment gateway).
+  const freeBook = useMutation({
+    mutationFn: () => api.post<{ ticket: unknown }>(`/events/${id}/book`, bookingPayload()),
+    onSuccess: onPaid,
     onError: (e) => toast.show(e instanceof ApiError ? e.message : "Booking failed", "error"),
   });
+
+  // Paid events: create a Razorpay order, then open checkout.
+  const createOrder = useMutation({
+    mutationFn: () =>
+      api.post<RazorpayOrder>(`/payments/razorpay/order?event_id=${id}`, bookingPayload()),
+    onSuccess: (o) => setOrder(o),
+    onError: (e) => toast.show(e instanceof ApiError ? e.message : "Could not start payment", "error"),
+  });
+
+  // Verify the payment signature server-side, then issue the ticket.
+  const verify = useMutation({
+    mutationFn: (r: RazorpayResult) => api.post<{ ticket: unknown }>(`/payments/razorpay/verify`, r),
+    onSuccess: onPaid,
+    onError: (e) => toast.show(e instanceof ApiError ? e.message : "Payment verification failed", "error"),
+  });
+
+  const paying = createOrder.isPending || verify.isPending || freeBook.isPending;
 
   const canContinue = totalQty > 0 && name.trim().length > 1 && mobile.trim().length >= 6;
 
@@ -77,7 +101,8 @@ export default function Booking() {
     if (totalQty === 0) return toast.show("Select at least one ticket", "error");
     if (name.trim().length < 2) return toast.show("Please enter your name", "error");
     if (mobile.trim().length < 6) return toast.show("Please enter a valid mobile number", "error");
-    book.mutate();
+    if (total <= 0) freeBook.mutate();
+    else createOrder.mutate();
   };
 
   if (eventQuery.isLoading) {
@@ -249,9 +274,9 @@ export default function Booking() {
             testID="continue-payment"
             style={[styles.continueBtn, !canContinue && styles.continueDisabled]}
             onPress={onContinue}
-            disabled={book.isPending}
+            disabled={paying}
           >
-            {book.isPending ? (
+            {paying ? (
               <ActivityIndicator color={colors.onBrand} />
             ) : (
               <>
@@ -262,6 +287,18 @@ export default function Booking() {
           </Pressable>
         </View>
       </KeyboardStickyView>
+
+      <RazorpayCheckout
+        order={order}
+        eventName={event.title}
+        name={name}
+        contact={mobile}
+        onSuccess={(r) => {
+          setOrder(null);
+          verify.mutate(r);
+        }}
+        onClose={() => setOrder(null)}
+      />
     </View>
   );
 }

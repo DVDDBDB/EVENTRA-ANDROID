@@ -5,10 +5,11 @@ import { LinearGradient } from "expo-linear-gradient";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { GoogleLogo, Ticket, CaretDown, User as UserIcon, EnvelopeSimple, Phone, Check } from "phosphor-react-native";
+import { GoogleLogo, CaretDown, User as UserIcon, EnvelopeSimple, Phone, Check } from "phosphor-react-native";
 import { useAuth } from "@/src/context/AuthContext";
 import { useToast } from "@/src/components/Toast";
 import AppButton from "@/src/components/BrutalButton";
+import BrandMark from "@/src/components/BrandMark";
 import { makeStyles, fonts, colors } from "@/src/theme";
 import { ApiError } from "@/src/api/client";
 
@@ -90,8 +91,8 @@ export default function SignUp() {
           />
           <View style={styles.bannerContent}>
             <View style={styles.logoRow}>
-              <View style={styles.logoMark}>
-                <Ticket size={18} color={colors.onBrand} weight="fill" />
+              <View style={styles.logoChip}>
+                <BrandMark height={20} />
               </View>
               <Text style={styles.logoText}>EventVexa</Text>
             </View>
@@ -222,7 +223,7 @@ const useStyles = makeStyles((t) => ({
   bannerScrim: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0 },
   bannerContent: { flex: 1, paddingHorizontal: 28, justifyContent: "center" },
   logoRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  logoMark: { width: 36, height: 36, borderRadius: 10, backgroundColor: t.colors.brandPrimary, alignItems: "center", justifyContent: "center" },
+  logoChip: { paddingHorizontal: 8, paddingVertical: 7, borderRadius: 10, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
   logoText: { fontFamily: fonts.headingBold, fontSize: 26, color: t.colors.onSurface },
   script: { fontFamily: fonts.serifMedium, fontSize: 20, lineHeight: 24, color: t.colors.brand, marginTop: 12, fontStyle: "italic" },
   form: { paddingHorizontal: 28, paddingTop: 8 },

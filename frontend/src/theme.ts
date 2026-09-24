@@ -1,50 +1,59 @@
 import { useMemo } from "react";
 import { StyleSheet } from "react-native";
 
-// EventVexa — soft modern LIGHT theme. Red accent on off-white, near-black text.
-// Matches the TickerAI / EventVexa web app (bg #FAFAFA, brand #E63746, Clash Display + Satoshi).
+// EventVexa — soft modern LIGHT theme. Purple + orange gradient brand, navy ink, off-white bg.
+// Brand colors taken from the EventVexa logo (navy "E", purple "V", orange highlight).
 export const colors = {
   // screen background (off-white) vs card surface (white)
-  background: "#FAFAFA",
+  background: "#FAFAFB",
   surface: "#FFFFFF",
-  onSurface: "#0A0A0B",
-  surfaceSecondary: "#F4F4F5",
-  onSurfaceSecondary: "#0A0A0B",
-  surfaceTertiary: "#ECECEE",
-  onSurfaceTertiary: "#0A0A0B",
-  surfaceInverse: "#0A0A0B",
+  onSurface: "#171334",
+  surfaceSecondary: "#F4F2FA",
+  onSurfaceSecondary: "#171334",
+  surfaceTertiary: "#ECEAF4",
+  onSurfaceTertiary: "#171334",
+  surfaceInverse: "#211B47",
   onSurfaceInverse: "#FFFFFF",
 
-  brand: "#E63746",
+  brand: "#7C3AED",
   onBrand: "#FFFFFF",
-  brandPrimary: "#E63746",
+  brandPrimary: "#7C3AED",
   onBrandPrimary: "#FFFFFF",
-  brandDark: "#C42230",
-  brandSoft: "#FDECEE", // light pink used for pills / badges backgrounds
-  onBrandSoft: "#E63746",
-  brandSecondary: "#0A0A0B",
+  brandDark: "#5B21B6",
+  brandSoft: "#F1EBFF", // light purple used for pills / badges backgrounds
+  onBrandSoft: "#7C3AED",
+  brandSecondary: "#211B47", // deep navy (logo "E")
   onBrandSecondary: "#FFFFFF",
+  accent: "#F97316", // orange highlight from logo
+  onAccent: "#FFFFFF",
+  accentSoft: "#FFEDD9",
 
   success: "#16A34A",
   onSuccess: "#FFFFFF",
   warning: "#F59E0B",
-  onWarning: "#0A0A0B",
-  error: "#DC2626",
+  onWarning: "#171334",
+  error: "#E11D48",
   onError: "#FFFFFF",
   star: "#F59E0B",
 
-  border: "#E5E5E7",
-  borderStrong: "#D4D4D8",
-  divider: "#EEEEEF",
-  muted: "#71717A",
-  mutedStrong: "#52525B",
+  border: "#E7E4F0",
+  borderStrong: "#D6D1E6",
+  divider: "#EEECF5",
+  muted: "#7A748F",
+  mutedStrong: "#544D6B",
 
   // translucent overlay for image-top circular buttons (heart/share)
-  overlay: "rgba(10,10,11,0.55)",
+  overlay: "rgba(23,19,52,0.55)",
   onOverlay: "#FFFFFF",
 };
 
 export type AppColors = typeof colors;
+
+// Brand gradients (purple -> orange), matching the logo "V".
+export const gradients = {
+  brand: ["#7C3AED", "#A855F7", "#F97316"] as const,
+  brandDiagonal: ["#5B21B6", "#7C3AED", "#F97316"] as const,
+};
 
 export const fonts = {
   headingRegular: "ClashDisplay-Regular",

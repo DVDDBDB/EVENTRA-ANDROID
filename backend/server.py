@@ -27,6 +27,13 @@ EMERGENT_LLM_KEY = os.environ.get('EMERGENT_LLM_KEY')
 AI_MODEL_PROVIDER = "openai"
 AI_MODEL = "gpt-5.4"
 
+# Razorpay
+import razorpay
+import hmac
+RAZORPAY_KEY_ID = os.environ.get('RAZORPAY_KEY_ID', '')
+RAZORPAY_KEY_SECRET = os.environ.get('RAZORPAY_KEY_SECRET', '')
+razorpay_client = razorpay.Client(auth=(RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET)) if RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET else None
+
 app = FastAPI()
 api_router = APIRouter(prefix="/api")
 
@@ -151,6 +158,12 @@ class BookRequest(BaseModel):
     attendee_name: str = ""
     attendee_mobile: str = ""
     coupon: Optional[str] = None
+
+
+class PaymentVerify(BaseModel):
+    razorpay_order_id: str
+    razorpay_payment_id: str
+    razorpay_signature: str
 
 
 class ChatRequest(BaseModel):
@@ -563,6 +576,155 @@ async def book_tickets(event_id: str, body: BookRequest, user: CurrentUser):
     return {"ticket": out, "subtotal": subtotal, "fees": fees, "total": total}
 
 
+# ---------------------------------------------------------------------------
+# Razorpay payments
+# ---------------------------------------------------------------------------
+def _server_unit_price(event: dict, item_name: str) -> float:
+    """Trusted unit price derived from the event — never trust client price."""
+    base = float(event.get("price", 0))
+    if "vip" in item_name.lower():
+        return round(base * 2)
+    return base
+
+
+def _compute_booking(event: dict, body: BookRequest):
+    selected = [i for i in body.items if i.quantity > 0]
+    total_qty = sum(i.quantity for i in selected)
+    if total_qty == 0:
+        raise HTTPException(status_code=400, detail="Please select at least one ticket")
+    if total_qty > 20:
+        raise HTTPException(status_code=400, detail="Maximum 20 tickets per booking")
+    subtotal = round(sum(_server_unit_price(event, i.name) * i.quantity for i in selected), 2)
+    fees = 50.0 if subtotal > 0 else 0.0
+    total = round(subtotal + fees, 2)
+    return selected, total_qty, subtotal, fees, total
+
+
+async def _create_ticket_for_booking(event: dict, event_id: str, user: dict, body: BookRequest,
+                                     selected, total_qty, subtotal, fees, total,
+                                     payment_id: Optional[str] = None) -> dict:
+    ticket_id = f"tk_{uuid.uuid4().hex[:14]}"
+    seat_hash = hashlib.sha256(ticket_id.encode()).hexdigest()[:6].upper()
+    row = chr(65 + (int(seat_hash, 16) % 20))
+    num = (int(seat_hash, 16) % 40) + 1
+    summary = ", ".join(f"{i.name} ×{i.quantity}" for i in selected)
+    ticket = Ticket(
+        ticket_id=ticket_id,
+        user_id=user["user_id"],
+        event_id=event_id,
+        event_title=event["title"],
+        event_venue=event["venue"],
+        event_city=event["city"],
+        event_date=body.date or event["date"],
+        event_image=event["image_url"],
+        section=summary,
+        seat=f"{row}{num}",
+        quantity=total_qty,
+        price_paid=total,
+        currency=event.get("currency", "INR"),
+        qr_data=f"EVENTVEXA|{ticket_id}|{user['user_id']}|{event_id}",
+        items=[i.model_dump() for i in selected],
+        attendee_name=body.attendee_name.strip(),
+        attendee_mobile=body.attendee_mobile.strip(),
+        fees=fees,
+    )
+    doc = ticket.model_dump()
+    if payment_id:
+        doc["payment_id"] = payment_id
+    await db.tickets.insert_one(doc)
+    await db.events.update_one({"event_id": event_id}, {"$inc": {"popularity": total_qty}})
+    out = ticket.model_dump()
+    out["purchased_at"] = out["purchased_at"].isoformat()
+    if payment_id:
+        out["payment_id"] = payment_id
+    return out
+
+
+@api_router.post("/payments/razorpay/order")
+async def create_razorpay_order(event_id: str, body: BookRequest, user: CurrentUser):
+    if razorpay_client is None:
+        raise HTTPException(status_code=503, detail="Payments are not configured")
+    event = await db.events.find_one({"event_id": event_id}, {"_id": 0})
+    if not event:
+        raise HTTPException(status_code=404, detail="Event not found")
+
+    selected, total_qty, subtotal, fees, total = _compute_booking(event, body)
+    if total <= 0:
+        raise HTTPException(status_code=400, detail="This is a free event; no payment required")
+
+    amount_paise = int(round(total * 100))
+    receipt = f"evx_{uuid.uuid4().hex[:16]}"
+    order = razorpay_client.order.create({
+        "amount": amount_paise,
+        "currency": event.get("currency", "INR"),
+        "receipt": receipt,
+        "notes": {"event_id": event_id, "user_id": user["user_id"]},
+    })
+
+    await db.payment_orders.insert_one({
+        "razorpay_order_id": order["id"],
+        "user_id": user["user_id"],
+        "event_id": event_id,
+        "amount": amount_paise,
+        "currency": event.get("currency", "INR"),
+        "status": "created",
+        "booking": body.model_dump(),
+        "created_at": now_utc(),
+    })
+
+    return {
+        "order_id": order["id"],
+        "amount": amount_paise,
+        "currency": event.get("currency", "INR"),
+        "key_id": RAZORPAY_KEY_ID,
+        "subtotal": subtotal,
+        "fees": fees,
+        "total": total,
+    }
+
+
+@api_router.post("/payments/razorpay/verify")
+async def verify_razorpay_payment(body: PaymentVerify, user: CurrentUser):
+    if razorpay_client is None:
+        raise HTTPException(status_code=503, detail="Payments are not configured")
+
+    saved = await db.payment_orders.find_one({"razorpay_order_id": body.razorpay_order_id})
+    if not saved or saved.get("user_id") != user["user_id"]:
+        raise HTTPException(status_code=404, detail="Unknown payment order")
+
+    # Verify signature using the server-stored order id
+    message = f"{saved['razorpay_order_id']}|{body.razorpay_payment_id}"
+    expected = hmac.new(RAZORPAY_KEY_SECRET.encode(), message.encode(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, body.razorpay_signature):
+        raise HTTPException(status_code=400, detail="Invalid payment signature")
+
+    # Idempotent: if already paid, return the existing ticket
+    if saved.get("status") == "paid" and saved.get("ticket_id"):
+        existing = await db.tickets.find_one({"ticket_id": saved["ticket_id"]}, {"_id": 0})
+        if existing:
+            if isinstance(existing.get("purchased_at"), datetime):
+                existing["purchased_at"] = existing["purchased_at"].isoformat()
+            return {"ticket": existing, "status": "paid"}
+
+    event = await db.events.find_one({"event_id": saved["event_id"]}, {"_id": 0})
+    if not event:
+        raise HTTPException(status_code=404, detail="Event not found")
+
+    book_body = BookRequest(**saved["booking"])
+    selected, total_qty, subtotal, fees, total = _compute_booking(event, book_body)
+    out = await _create_ticket_for_booking(
+        event, saved["event_id"], user, book_body,
+        selected, total_qty, subtotal, fees, total,
+        payment_id=body.razorpay_payment_id,
+    )
+    await db.payment_orders.update_one(
+        {"razorpay_order_id": saved["razorpay_order_id"]},
+        {"$set": {"status": "paid", "razorpay_payment_id": body.razorpay_payment_id,
+                   "ticket_id": out["ticket_id"], "paid_at": now_utc()}},
+    )
+    return {"ticket": out, "status": "paid"}
+
+
 @api_router.get("/tickets")
 async def my_tickets(user: CurrentUser):
     tickets = await db.tickets.find({"user_id": user["user_id"]}, {"_id": 0}).sort("purchased_at", -1).to_list(200)
@@ -818,6 +980,7 @@ async def startup():
     await db.tickets.create_index("user_id")
     await db.otp_codes.create_index("mobile")
     await db.otp_codes.create_index("expires_at", expireAfterSeconds=0)
+    await db.payment_orders.create_index("razorpay_order_id", unique=True)
     await seed_events()
 
 

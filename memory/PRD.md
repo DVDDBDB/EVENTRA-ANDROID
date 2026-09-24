@@ -80,3 +80,11 @@ Note: The referenced "Oauth Integration 11" backend/database was NOT present in 
 
 ## Next Tasks
 - Await user feedback on preview; iterate on requested features.
+
+## Branding: app icon everywhere + Razorpay payments (2026-06)
+- [x] In-app logo now uses the real EventVexa "EV" app-icon mark (new `src/components/BrandMark.tsx` from `assets/images/ev-mark.png`) on Login, Sign Up (white chip on banner) and Home header — replaced the old ticket-glyph square.
+- [x] Splash screen shows the EV app icon centered on white (`assets/images/splash-image.png` regenerated; app.json imageWidth 300, resizeMode contain).
+- [x] Razorpay LIVE payments at checkout. Backend: `POST /api/payments/razorpay/order` (server-computed amount from event price: general=price, VIP=price×2, +₹50 fees; creates Razorpay order, stores in `payment_orders`) and `POST /api/payments/razorpay/verify` (HMAC signature check against server-stored order id, idempotent ticket issue, cross-user blocked). Keys in backend/.env (RAZORPAY_KEY_ID/SECRET). razorpay==2.0.1.
+- [x] Frontend booking screen: "Continue to payment" creates an order then opens Razorpay Checkout. Platform-specific `RazorpayCheckout` — web uses hosted checkout.js; native uses react-native-webview (works in Expo Go). Free events (₹0) still use instant `/book`.
+- [x] Verified: order creation + live checkout opens from app; verify/idempotency/cross-user/bad-signature paths tested via crafted HMAC (no real charge).
+- Note: LIVE keys — real money is charged on completed payments. UPI-intent apps may not launch inside the WebView on device; card/netbanking work. Swap to rzp_test_* keys in backend/.env to test without charges.
