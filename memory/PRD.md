@@ -65,8 +65,11 @@ Note: The referenced "Oauth Integration 11" backend/database was NOT present in 
 - [x] Backend: mobile OTP auth — POST /api/auth/otp/request + /verify (secure hashed code, 5-min expiry, attempt + 30s rate limits). Dev mode returns code (no SMS provider); auto-uses Twilio when TWILIO_* env set. Users gain mobile + wallet_balance (default ₹1500).
 - [x] Tested: 39/39 backend pytest + full frontend E2E, all green.
 
-## Notes for future
-- Live SMS OTP requires Twilio keys (TWILIO_ACCOUNT_SID / TWILIO_AUTH_TOKEN / TWILIO_VERIFY_SERVICE) in backend .env; code path already wired.
+## Rebrand to EventVexa (2026-09)
+- [x] App display name → "EventVexa" (app.json) and all in-app "Eventra" text → "EventVexa".
+- [x] Generated new app icon, Android adaptive icon, splash image, and favicon from the EventVexa "EV" logo (navy + purple→orange gradient) on white; splash + adaptive backgrounds set to #FFFFFF.
+- [x] Verified: web title = EventVexa, login wordmark + copy updated. Icon/splash render on device builds.
+- Note: in-app logo mark still uses the existing red ticket glyph; only name/icon/splash were rebranded per request.
 
 ## Backlog / Remaining
 - P1: Save/favorite events; filter by city/date.

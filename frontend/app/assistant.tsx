@@ -64,7 +64,7 @@ export default function Assistant() {
           {!isUser && (
             <View style={styles.aiTag}>
               <Sparkle size={13} color={colors.brand} weight="fill" />
-              <Text style={styles.aiTagText}>Eventra AI</Text>
+              <Text style={styles.aiTagText}>EventVexa AI</Text>
             </View>
           )}
           <Text style={[styles.msgText, isUser && styles.userText]}>{item.content}</Text>
@@ -103,7 +103,7 @@ export default function Assistant() {
           <ArrowLeft size={22} color={colors.onSurface} weight="bold" />
         </Pressable>
         <View>
-          <Text style={styles.headerTitle}>Ask Eventra AI</Text>
+          <Text style={styles.headerTitle}>Ask EventVexa AI</Text>
           <Text style={styles.headerSub}>Your personal event concierge</Text>
         </View>
       </View>
@@ -154,7 +154,7 @@ export default function Assistant() {
             testID="ai-input"
             value={input}
             onChangeText={setInput}
-            placeholder="Ask Eventra AI…"
+            placeholder="Ask EventVexa AI…"
             placeholderTextColor={colors.muted}
             style={styles.input}
             multiline

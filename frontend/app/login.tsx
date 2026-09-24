@@ -99,11 +99,11 @@ export default function Login() {
           <View style={styles.logoMark}>
             <Ticket size={22} color={colors.onBrand} weight="fill" />
           </View>
-          <Text style={styles.logoText}>Eventra</Text>
+          <Text style={styles.logoText}>EventVexa</Text>
         </View>
 
         <Text style={styles.headline}>Welcome back</Text>
-        <Text style={styles.subhead}>Sign in to continue to Eventra</Text>
+        <Text style={styles.subhead}>Sign in to continue to EventVexa</Text>
 
         {/* Segmented control */}
         <View style={styles.segment}>
@@ -227,7 +227,7 @@ export default function Login() {
 
         <View style={styles.spacer} />
         <Text style={styles.footerText}>
-          New to Eventra?{" "}
+          New to EventVexa?{" "}
           <Text testID="go-signup" style={styles.footerLink} onPress={() => router.push("/signup")}>
             Create account
           </Text>

@@ -50,7 +50,7 @@ export default function EventDetail() {
 
   const share = async (title: string) => {
     try {
-      await Share.share({ message: `Check out "${title}" on Eventra!` });
+      await Share.share({ message: `Check out "${title}" on EventVexa!` });
     } catch {}
   };
 
@@ -104,7 +104,7 @@ export default function EventDetail() {
               <Ticket size={12} color={colors.onBrand} weight="fill" />
             </View>
             <View>
-              <Text style={styles.wmBrand}>Eventra</Text>
+              <Text style={styles.wmBrand}>EventVexa</Text>
               <Text style={styles.wmTag}>More than events</Text>
             </View>
           </View>

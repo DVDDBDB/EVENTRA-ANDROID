@@ -73,7 +73,7 @@ export default function Home() {
             <View style={styles.logoMark}>
               <Ticket size={16} color={colors.onBrand} weight="fill" />
             </View>
-            <Text style={styles.brand}>Eventra</Text>
+            <Text style={styles.brand}>EventVexa</Text>
           </View>
           <Pressable testID="location-selector" style={styles.locationPill} onPress={() => setCityOpen(true)}>
             <MapPin size={16} color={colors.brand} weight="fill" />

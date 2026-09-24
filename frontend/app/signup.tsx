@@ -93,7 +93,7 @@ export default function SignUp() {
               <View style={styles.logoMark}>
                 <Ticket size={18} color={colors.onBrand} weight="fill" />
               </View>
-              <Text style={styles.logoText}>Eventra</Text>
+              <Text style={styles.logoText}>EventVexa</Text>
             </View>
             <Text style={styles.script}>More events,{"\n"}brighter tomorrows</Text>
           </View>
@@ -101,7 +101,7 @@ export default function SignUp() {
 
         <View style={styles.form}>
           <Text style={styles.headline}>Create your account</Text>
-          <Text style={styles.subhead}>Join Eventra and be part of unforgettable experiences.</Text>
+          <Text style={styles.subhead}>Join EventVexa and be part of unforgettable experiences.</Text>
 
           {!otpStep ? (
             <>

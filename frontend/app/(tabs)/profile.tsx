@@ -245,7 +245,7 @@ export default function Profile() {
             icon={<SignOut size={18} color={colors.onSurface} weight="bold" />}
           />
         </View>
-        <Text style={styles.footer}>Eventra · v1.0</Text>
+        <Text style={styles.footer}>EventVexa · v1.0</Text>
       </ScrollView>
     </View>
   );

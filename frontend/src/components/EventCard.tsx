@@ -26,7 +26,7 @@ export default function EventCard({
     if (Platform.OS !== "web") Haptics.selectionAsync();
     try {
       await Share.share({
-        message: `Check out "${event.title}" on Eventra — ${formatShortDate(event.date)} at ${event.venue}, ${event.city}.`,
+        message: `Check out "${event.title}" on EventVexa — ${formatShortDate(event.date)} at ${event.venue}, ${event.city}.`,
       });
     } catch {}
   };

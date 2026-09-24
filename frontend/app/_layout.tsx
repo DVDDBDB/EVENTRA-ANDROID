@@ -34,7 +34,7 @@ function AuthGate() {
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.background }}>
         <ActivityIndicator size="large" color={colors.brand} />
         <Text style={{ marginTop: 16, fontFamily: fonts.headingBold, fontSize: 20, color: colors.onSurface }}>
-          Eventra
+          EventVexa
         </Text>
       </View>
     );

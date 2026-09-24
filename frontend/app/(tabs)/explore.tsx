@@ -56,7 +56,7 @@ export default function Explore() {
             <Sparkle size={20} color={colors.onBrand} weight="fill" />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.aiTitle}>Ask Eventra AI</Text>
+            <Text style={styles.aiTitle}>Ask EventVexa AI</Text>
             <Text style={styles.aiSub}>Describe your perfect night — get instant picks</Text>
           </View>
           <CaretRight size={20} color={colors.muted} weight="bold" />

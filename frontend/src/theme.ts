@@ -1,8 +1,8 @@
 import { useMemo } from "react";
 import { StyleSheet } from "react-native";
 
-// Eventra — soft modern LIGHT theme. Red accent on off-white, near-black text.
-// Matches the TickerAI / Eventra web app (bg #FAFAFA, brand #E63746, Clash Display + Satoshi).
+// EventVexa — soft modern LIGHT theme. Red accent on off-white, near-black text.
+// Matches the TickerAI / EventVexa web app (bg #FAFAFA, brand #E63746, Clash Display + Satoshi).
 export const colors = {
   // screen background (off-white) vs card surface (white)
   background: "#FAFAFA",
