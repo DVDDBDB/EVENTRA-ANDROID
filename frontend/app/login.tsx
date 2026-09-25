@@ -97,7 +97,8 @@ export default function Login() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.logoRow}>
-          <BrandMark height={48} />
+          <BrandMark height={44} />
+          <Text style={styles.logoWord}>EventVexa</Text>
         </View>
 
         <Text style={styles.headline}>Welcome back</Text>
@@ -237,8 +238,9 @@ export default function Login() {
 
 const useStyles = makeStyles((t) => ({
   root: { flex: 1, backgroundColor: t.colors.background },
-  logoRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12, marginBottom: 28 },
+  logoRow: { flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 12, marginBottom: 28 },
   logoMark: { width: 44, height: 44, borderRadius: 12, backgroundColor: t.colors.brandPrimary, alignItems: "center", justifyContent: "center" },
+  logoWord: { fontFamily: fonts.headingBold, fontSize: 30, letterSpacing: 0.3, color: t.colors.onSurface },
   logoText: { fontFamily: fonts.headingBold, fontSize: 34, color: t.colors.onSurface },
   headline: { fontFamily: fonts.serifBold, fontSize: 40, lineHeight: 46, color: t.colors.onSurface, textAlign: "center" },
   subhead: { fontFamily: fonts.bodyMedium, fontSize: 15, color: t.colors.muted, textAlign: "center", marginTop: 6, marginBottom: 28 },
