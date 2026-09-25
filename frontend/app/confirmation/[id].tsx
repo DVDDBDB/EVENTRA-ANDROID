@@ -1,12 +1,15 @@
-import React, { useEffect, useRef } from "react";
-import { View, Text, Pressable, ScrollView, Animated, Easing } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { View, Text, Pressable, ScrollView, Animated, ActivityIndicator, Platform } from "react-native";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import QRCode from "react-native-qrcode-svg";
-import { CheckCircle, CalendarBlank, MapPin, Ticket as TicketIco, House } from "phosphor-react-native";
+import { captureRef } from "react-native-view-shot";
+import * as Sharing from "expo-sharing";
+import { CheckCircle, CalendarBlank, MapPin, Ticket as TicketIco, House, DownloadSimple } from "phosphor-react-native";
 import { api } from "@/src/api/client";
+import { useToast } from "@/src/components/Toast";
 import { TicketItem } from "@/src/types";
 import { formatDateTime, formatPrice } from "@/src/format";
 import { LoadingView, ErrorView } from "@/src/components/StateViews";
@@ -18,12 +21,44 @@ export default function Confirmation() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const scale = useRef(new Animated.Value(0)).current;
+  const toast = useToast();
+  const cardRef = useRef<View>(null);
+  const [saving, setSaving] = useState(false);
 
   const query = useQuery({
     queryKey: ["ticket", id],
     queryFn: () => api.get<{ ticket: TicketItem }>(`/tickets/${id}`),
   });
   const ticket = query.data?.ticket;
+
+  const saveTicket = async () => {
+    if (!ticket) return;
+    setSaving(true);
+    try {
+      const uri = await captureRef(cardRef, {
+        format: "png",
+        quality: 1,
+        result: Platform.OS === "web" ? "data-uri" : "tmpfile",
+      });
+      if (Platform.OS === "web") {
+        const a = document.createElement("a");
+        a.href = uri;
+        a.download = `EventVexa-${ticket.ticket_id}.png`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        toast.show("Ticket downloaded", "success");
+      } else if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(uri, { mimeType: "image/png", dialogTitle: "Your EventVexa ticket" });
+      } else {
+        toast.show("Sharing is not available on this device", "error");
+      }
+    } catch {
+      toast.show("Could not save the ticket", "error");
+    } finally {
+      setSaving(false);
+    }
+  };
 
   useEffect(() => {
     if (ticket) {
@@ -60,7 +95,7 @@ export default function Confirmation() {
         <Text style={styles.title}>Booking confirmed!</Text>
         <Text style={styles.subtitle}>Your ticket is ready. Show the QR code at entry.</Text>
 
-        <View style={styles.ticketCard}>
+        <View ref={cardRef} collapsable={false} style={styles.ticketCard}>
           <Image source={{ uri: ticket.event_image }} style={styles.hero} contentFit="cover" />
           <View style={styles.body}>
             <Text style={styles.eventTitle} numberOfLines={2}>{ticket.event_title}</Text>
@@ -102,6 +137,17 @@ export default function Confirmation() {
             </View>
           </View>
         </View>
+
+        <Pressable testID="save-ticket" style={styles.saveBtn} onPress={saveTicket} disabled={saving}>
+          {saving ? (
+            <ActivityIndicator color={colors.brand} />
+          ) : (
+            <>
+              <DownloadSimple size={18} color={colors.brand} weight="bold" />
+              <Text style={styles.saveText}>Save / share ticket</Text>
+            </>
+          )}
+        </Pressable>
       </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
@@ -140,6 +186,8 @@ const useStyles = makeStyles((t) => ({
   detailItem: { gap: 4, flex: 1 },
   detailLabel: { fontFamily: fonts.bodyMedium, fontSize: 10, letterSpacing: 0.5, color: t.colors.muted },
   detailValue: { fontFamily: fonts.headingSemibold, fontSize: 14, color: t.colors.onSurface },
+  saveBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 20, height: 50, borderRadius: t.radius.pill, borderWidth: 1.5, borderColor: t.colors.brand, backgroundColor: t.colors.brandSoft, paddingHorizontal: 20 },
+  saveText: { fontFamily: fonts.bodyBold, fontSize: 15, color: t.colors.brand },
   footer: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 24, paddingTop: 12, gap: 10, backgroundColor: t.colors.surface, borderTopWidth: 1, borderTopColor: t.colors.border },
   primaryBtn: { flexDirection: "row", gap: 8, height: 54, backgroundColor: t.colors.brandPrimary, borderRadius: t.radius.pill, alignItems: "center", justifyContent: "center" },
   primaryText: { fontFamily: fonts.bodyBold, fontSize: 16, color: t.colors.onBrand },

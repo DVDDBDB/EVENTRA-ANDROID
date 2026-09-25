@@ -97,8 +97,7 @@ export default function Login() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.logoRow}>
-          <BrandMark height={44} />
-          <Text style={styles.logoWord}>EventVexa</Text>
+          <BrandMark variant="full" height={82} />
         </View>
 
         <Text style={styles.headline}>Welcome back</Text>

@@ -95,3 +95,10 @@ Note: The referenced "Oauth Integration 11" backend/database was NOT present in 
 - [x] **Booking Confirmation** (`app/confirmation/[id].tsx`): after a successful payment/verify (or free book), booking navigates to `/confirmation/{ticket_id}`. Shows animated success check, event hero, QR code, tickets/qty/amount, and "View my tickets" / "Back to home". Backend `GET /api/tickets/{ticket_id}` (owner-only).
 - [x] AuthContext gained `updateProfile` + `uploadAvatar`; client gained `uploadFile` + `resolveImageUrl`. app.json: photo-library permission strings (iOS NSPhotoLibraryUsageDescription, Android READ_MEDIA_IMAGES). expo-image-picker installed.
 - [x] Tested: 61/61 backend pytest + frontend E2E (profile edit+persist, payments empty→populated, confirmation screen). Razorpay checkout only opened, never charged (live keys).
+
+## Final logo + gradient + dark splash + ticket download (2026-06)
+- [x] New master EventVexa logo applied. Generated transparent PNGs from it: `ev-logo-full.png` (mark + wordmark) and `ev-mark.png` (mark only), background keyed out.
+- [x] `BrandMark` now supports `variant="full"|"mark"`. Login uses the full logo; Home header + Sign Up use the mark. All transparent.
+- [x] Splash: light `splash-image.png` (logo on white) + NEW dark variant `splash-dark.png` (dark indigo bg #110D26, colored mark, WHITE "EventVexa" wordmark) wired via expo-splash-screen `dark` config for night mode.
+- [x] Primary buttons now use the purple→orange brand gradient (LinearGradient absolute-fill with pointerEvents="none" so taps still fire — verified no tap regression). Accent stays orange.
+- [x] **Download Ticket**: confirmation screen has "Save / share ticket" — captures the ticket card via react-native-view-shot; native shares via expo-sharing, web downloads a PNG. Installed react-native-view-shot, expo-sharing, expo-media-library.

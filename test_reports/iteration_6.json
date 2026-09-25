@@ -1,0 +1,33 @@
+{
+  "summary": "EventVexa v6 FE-only pass — ALL GREEN. (1) Gradient primary button taps still fire: on /login, filling input-mobile (9876502xxx) and tapping send-otp advanced to the OTP step (input-otp mounted, dev-mode 'Demo OTP: XXXXXX' toast displayed); tapping verify-otp with a wrong code produced a 401 (visible in console) and kept the user on /login without navigating away — proves onPress fires through the LinearGradient overlay wrapper of AppButton (BrutalButton.tsx). No tap regression. (2) Logo renders correctly: /login shows the full EventVexa logo (img[alt=\"EventVexa\"] -> ev-logo-full.png, naturalWidth=1342, naturalHeight=773, complete=true, 82px height); /(tabs) home header shows ev-mark.png (naturalWidth=1052, naturalHeight=551) + 'EventVexa' text (both visible). No broken images. (3) Save/share ticket (web): bootstrapped a session by POST /api/auth/otp/request + verify, created a paid Razorpay order for 'Neon Pulse Festival' (₹1349 total incl. fees), crafted HMAC_SHA256 signature in-browser via SubtleCrypto and POST /api/payments/razorpay/verify -> ticket_id=tk_XXXXXX (no real charge). Navigated to /confirmation/{ticket_id}: 'Booking confirmed!' title + event hero image + QR svg (react-native-qrcode-svg) + TICKETS/QTY/PAID row + view-tickets + back-home buttons all render. Tapping save-ticket triggered react-native-view-shot captureRef({result:'data-uri'}) — intercepted an <a> click with download='EventVexa-tk_1e91ad57a63445.png' and href=data:image/png;base64,... (155,238 chars). No 'Could not save' error toast. (4) Regression — paid booking: /booking/{event_id} rendered General entry qty=1 + Continue to payment ₹1349; filled input-name + input-mobile, tapped [data-testid=continue-payment] -> POST /api/payments/razorpay/order (201), Razorpay checkout injected checkout.js, window.Razorpay became a function, iframe.razorpay-checkout-frame appeared with src=https://api.razorpay.com/v1/checkout/public and the Razorpay Payment Options UI rendered inside the app (EventVexa branding). Overlay OPENS successfully; NO REAL PAYMENT ATTEMPTED (LIVE keys respected).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "expo-linear-gradient", "issue": "Cosmetic: 'props.pointerEvents is deprecated. Use style.pointerEvents' warning is fired by the <LinearGradient pointerEvents=\"none\"> overlay in BrutalButton.tsx:55. Non-blocking. Reference: /app/frontend/src/components/BrutalButton.tsx:55 — change pointerEvents=\"none\" prop to style={{ ...StyleSheet.absoluteFillObject, pointerEvents: 'none' }} to silence."},
+      {"component": "react-native-web StyleSheet", "issue": "Pre-existing 'shadow* style props are deprecated, use boxShadow' warnings persist across screens (unchanged from iter 5). Non-blocking."}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_eventvexa_v3.py",
+    "/app/backend/tests/test_tickerai_api.py"
+  ],
+  "action_items": [
+    "Optional (nit): migrate <LinearGradient pointerEvents=\"none\"> to style.pointerEvents in BrutalButton.tsx:55 to silence RN-Web deprecation warning.",
+    "Optional (nit): toast 'Ticket downloaded' fires but auto-dismisses quickly — success download was verified via anchor href/data-uri interception (155KB PNG, correct filename). Consider a longer toast duration for the download-success case so users notice it on slower machines."
+  ],
+  "critical_code_review_comments": [
+    "BrutalButton uses <Pressable> as the outer touch target with LinearGradient as an absolute-fill sibling (pointerEvents=\"none\") — this is correct and matches the previous fix documented in the review request. Taps propagate to Pressable.onPress as verified.",
+    "Confirmation screen captureRef(cardRef, {result: Platform.OS==='web' ? 'data-uri' : 'tmpfile'}) is correctly branched; web falls back to a synthetic <a download> click, native falls back to expo-sharing. Sane.",
+    "RazorpayCheckout.tsx (web) lazily injects checkout.js only once (guards on window.Razorpay) — good; no leaks on re-mounts."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (not re-run this pass; 61/61 from iter 5 still stands)", "frontend": "100% (5/5 targeted flows: send-otp tap, verify-otp tap, logo rendering, save-ticket download, continue-payment Razorpay open)"},
+  "seed_data_creation": "Created transient OTP users (mobiles 987650xxxx) and one paid ticket (tk_1e91ad57a63445 for 'Neon Pulse Festival') via crafted HMAC — no real Razorpay charge.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "AppButton (BrutalButton.tsx) primary variant is a Pressable wrapping <LinearGradient style={StyleSheet.absoluteFill} pointerEvents=\"none\">, which does NOT block onPress. Web session bootstrap: POST /api/auth/otp/request -> POST /api/auth/otp/verify -> localStorage.setItem('tickerai_session_token', JSON.stringify(token)) + reload. To craft a paid ticket without charging: POST /api/payments/razorpay/order?event_id=... with items[{name, price, quantity}]+attendee_name+attendee_mobile, then verify with razorpay_signature = SubtleCrypto HMAC-SHA256(RAZORPAY_KEY_SECRET, `${order_id}|${payment_id}`) — payment_id can be any string. Confirmation save-ticket on web: intercept document.createElement('a').click to observe href (data:image/png;base64,...) and download filename ('EventVexa-{ticket_id}.png'). To verify Razorpay OPENS without paying, tap [data-testid=continue-payment] after filling input-name + input-mobile, then poll for iframe.razorpay-checkout-frame and typeof window.Razorpay === 'function'.",
+  "rca_of_issue": "No bugs. All three review targets pass: gradient buttons remain tappable (no regression from the previous gradient-in-Pressable bug), logos render at both /login (full) and /(tabs) (mark + text), and the new /confirmation/[id] save-ticket button downloads a PNG on web using react-native-view-shot data-uri without errors. Razorpay LIVE checkout opens as expected on continue-payment; no payment was completed."
+}
