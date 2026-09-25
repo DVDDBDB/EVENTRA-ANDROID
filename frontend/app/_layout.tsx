@@ -50,6 +50,9 @@ function AuthGate() {
       <Stack.Screen name="booking/[id]" options={{ presentation: "card" }} />
       <Stack.Screen name="assistant" options={{ presentation: "card" }} />
       <Stack.Screen name="saved" options={{ presentation: "card" }} />
+      <Stack.Screen name="payments" options={{ presentation: "card" }} />
+      <Stack.Screen name="profile/edit" options={{ presentation: "card" }} />
+      <Stack.Screen name="confirmation/[id]" options={{ presentation: "card", gestureEnabled: false }} />
     </Stack>
   );
 }

@@ -65,15 +65,17 @@ export default function Booking() {
     attendee_mobile: mobile,
   });
 
-  const onPaid = () => {
+  const onPaid = (data: { ticket?: { ticket_id?: string } }) => {
     queryClient.invalidateQueries({ queryKey: ["tickets"] });
-    toast.show("Payment successful — check your wallet!", "success");
-    setTimeout(() => router.replace("/(tabs)/tickets"), 400);
+    queryClient.invalidateQueries({ queryKey: ["payment-history"] });
+    const ticketId = data?.ticket?.ticket_id;
+    if (ticketId) router.replace(`/confirmation/${ticketId}`);
+    else router.replace("/(tabs)/tickets");
   };
 
   // Free events: reserve instantly (no payment gateway).
   const freeBook = useMutation({
-    mutationFn: () => api.post<{ ticket: unknown }>(`/events/${id}/book`, bookingPayload()),
+    mutationFn: () => api.post<{ ticket: { ticket_id: string } }>(`/events/${id}/book`, bookingPayload()),
     onSuccess: onPaid,
     onError: (e) => toast.show(e instanceof ApiError ? e.message : "Booking failed", "error"),
   });
@@ -88,7 +90,7 @@ export default function Booking() {
 
   // Verify the payment signature server-side, then issue the ticket.
   const verify = useMutation({
-    mutationFn: (r: RazorpayResult) => api.post<{ ticket: unknown }>(`/payments/razorpay/verify`, r),
+    mutationFn: (r: RazorpayResult) => api.post<{ ticket: { ticket_id: string } }>(`/payments/razorpay/verify`, r),
     onSuccess: onPaid,
     onError: (e) => toast.show(e instanceof ApiError ? e.message : "Payment verification failed", "error"),
   });

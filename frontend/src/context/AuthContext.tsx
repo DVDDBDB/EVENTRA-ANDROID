@@ -4,6 +4,7 @@ import * as Linking from "expo-linking";
 import { Platform } from "react-native";
 import {
   api,
+  uploadFile,
   persistToken,
   clearToken,
   loadStoredToken,
@@ -18,6 +19,7 @@ export type AppUser = {
   name: string;
   picture?: string | null;
   mobile?: string | null;
+  city?: string | null;
   wallet_balance?: number;
   interests: string[];
   auth_provider: string;
@@ -33,6 +35,8 @@ type AuthContextType = {
   loginGoogle: () => Promise<void>;
   logout: () => Promise<void>;
   updateInterests: (interests: string[]) => Promise<void>;
+  updateProfile: (fields: { name?: string; city?: string }) => Promise<void>;
+  uploadAvatar: (file: { uri: string; name: string; type: string }) => Promise<void>;
   refreshUser: () => Promise<void>;
 };
 
@@ -163,6 +167,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(res.user);
   };
 
+  const updateProfile = async (fields: { name?: string; city?: string }) => {
+    const res = await api.post<{ user: AppUser }>("/auth/profile", fields);
+    setUser(res.user);
+  };
+
+  const uploadAvatar = async (file: { uri: string; name: string; type: string }) => {
+    const res = await uploadFile<{ user: AppUser }>("/auth/avatar", file, Platform.OS === "web");
+    setUser(res.user);
+  };
+
   const refreshUser = async () => {
     try {
       const res = await api.get<{ user: AppUser }>("/auth/me");
@@ -182,6 +196,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loginGoogle,
         logout,
         updateInterests,
+        updateProfile,
+        uploadAvatar,
         refreshUser,
       }}
     >

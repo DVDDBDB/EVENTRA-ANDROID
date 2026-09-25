@@ -1,0 +1,39 @@
+{
+  "summary": "EventVexa v3 (Edit Profile + Payment History + Booking Confirmation w/ QR + Razorpay order/verify) — FULL PASS. Backend: 61/61 pytest green across all suites; 22/22 new tests in test_eventvexa_v3.py cover POST /api/auth/profile (name+city update, /me persistence, 400 on <2 char name, city-only update, 401 without token), POST /api/auth/avatar (uploads 1x1 PNG to Emergent object storage under eventvexa/uploads/{user_id}/*, sets user.picture, 401 without token, 400 on >8MB payload), GET /api/files/{path} (200 with Bearer OR ?token=, 401 no auth, 403 when a second user's session reads first user's upload path), Razorpay order+verify (crafted HMAC_SHA256(secret, order|payment) creates a real ticket without any charge; idempotent second verify returns same ticket_id; bad signature 400; unauth order 401), GET /api/tickets/{id} (200 for owner, 404 for unknown, 404 cross-user, 401 no auth), GET /api/payments/history (401 no auth; empty for fresh user; after Razorpay verify contains {id, event_id, event_title, event_image, amount, quantity, method='Razorpay', purchased_at ISO} sorted newest first; total_spent equals sum of amounts). Frontend (390x844 mobile viewport): logged in via OTP dev_mode (localStorage['tickerai_session_token'] JSON-wrapped, then reload to bootstrap AuthContext), Profile dashboard renders greeting 'Hi, UI!' + 'Edit profile'; tapping edit-profile navigates to /profile/edit; typed name 'UI Renamed', opened City modal (city-Bengaluru row), tapped save-profile -> returned to /profile, dashboard now shows 'Bengaluru • Edit profile' and /api/auth/me confirms name='UI Renamed', city='Bengaluru'; tapping Quick action Payments (qa-2) opens /payments and shows the empty state ('No payments yet' + Find events CTA); crafted ticket via backend HMAC + navigated to /confirmation/{tid} -> 'Booking confirmed!' title + event hero + QR svg + PAID label + view-tickets/back-home buttons; back-home routes to /, view-tickets routes to /tickets; re-visited /payments after purchase and it renders 'Total spent ₹1,349' + '1 order' + Razorpay chip + event title 'Neon Pulse Festival'. Razorpay checkout was NOT opened/attempted from UI to protect LIVE keys — verify path is exercised purely via crafted signature as instructed.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "expo web (rn-web)", "issue": "Pre-existing cosmetic warnings persist: 'shadow*' style props deprecated (use boxShadow). Non-blocking on native builds. Reference: multiple StyleSheets throughout /app/frontend/app/**/*.tsx (e.g. /app/frontend/app/profile/edit.tsx style objects)."}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_eventvexa_v3.py",
+    "/app/backend/tests/test_tickerai_api.py",
+    "/app/test_reports/pytest/pytest_results.xml",
+    "/app/test_reports/pytest/pytest_results_v3.xml"
+  ],
+  "action_items": [
+    "None blocking. Optional: silence 'shadow*' RN-Web deprecation by migrating to boxShadow via Platform.select in shared StyleSheets.",
+    "Optional: expose a testID (e.g. testID='continue-payment') on the paid-event booking CTA in /app/frontend/app/booking/[id].tsx so future E2E can programmatically verify the Razorpay overlay OPENS without completing a charge. Backend path is already fully covered via crafted signature.",
+    "Optional (code review): server.py is now 1158 lines — consider splitting into routers (auth/otp/profile/avatar-files, events, tickets/booking, payments, ai)."
+  ],
+  "critical_code_review_comments": [
+    "server.py grew to 1158 lines — monolithic; consider routers as noted above.",
+    "GET /api/files/{path}: ownership check only guards paths of the form '{app}/uploads/{user_id}/...'. Any future non-uploads path served through this endpoint would be readable by any authenticated session. Fine for current scope (only avatars).",
+    "POST /api/auth/avatar: previous user.picture is not deleted from storage on replace — small storage leak over time. Non-blocking.",
+    "POST /api/auth/profile: 'city' is not validated against the /cities allowlist; free-form string is accepted. Frontend restricts via modal, but a client could POST any string.",
+    "Payments/history: 'method' is 'Razorpay' iff ticket.payment_id present, else 'Free'. Free reservations via /reserve or /book (no payment) will show as 'Free' which is correct."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_eventvexa_v3.py (NEW — 22 tests covering profile/avatar/files/razorpay/tickets/payments-history)"
+  ],
+  "success_rate": {"backend": "100% (61/61)", "frontend": "100% for Edit Profile, Payments (empty + populated), Booking Confirmation. Razorpay checkout OPEN step was intentionally NOT tested from UI to protect LIVE keys per the review request."},
+  "seed_data_creation": "Backend tests create transient TEST_ OTP users (mobile 98XXXXXXXX), one TEST avatar upload (1x1 PNG under eventvexa/uploads/{user_id}/), and one TEST paid ticket per user via crafted Razorpay signature (no real charge). Frontend interactive session created one OTP user 'UI Renamed' with city='Bengaluru' and one paid ticket for 'Neon Pulse Festival'.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "New backend surface: (a) POST /api/auth/profile {name?, city?} -> 200 {user}; 400 if name provided and <2 chars; 401 without auth. (b) POST /api/auth/avatar multipart file field 'file' -> 200 {user, path='eventvexa/uploads/{user_id}/{uuid}.{ext}'}; 400 if body >8MB; 401 without auth. (c) GET /api/files/{path} accepts Bearer header OR ?token=; 401 if neither; 403 if uploads path's user_id != session user_id; 404 if not found. (d) POST /api/payments/razorpay/order?event_id=... {items,attendee_*} -> 200 {order_id (order_...), amount(paise), key_id, subtotal, fees, total}; 401 unauth; 404 unknown event; 400 free event. (e) POST /api/payments/razorpay/verify {razorpay_order_id, razorpay_payment_id, razorpay_signature} -> 200 {ticket, status:'paid'} on valid HMAC_SHA256(RAZORPAY_KEY_SECRET, f'{order_id}|{payment_id}'); 400 on bad signature; 404 if order not owned; idempotent. (f) GET /api/tickets/{id} -> 200 owned, 404 unknown/cross-user, 401 unauth. (g) GET /api/payments/history -> {history[], total_spent, count}, sorted desc by purchased_at, method='Razorpay'|'Free'. Frontend testIDs — Profile dashboard: edit-avatar, edit-profile, notif-bell, banner, stat-{0..2}, see-all, next-event, qa-0 My bookings, qa-1 Saved, qa-2 Payments, qa-3 Help, interest-<cat>, save-interests, logout-button. Edit profile (/profile/edit): back-button, change-photo, input-name, city-select, city-<CityName>, save-profile. Payments (/payments): back-button, payment-<ticket_id> row cards. Confirmation (/confirmation/{id}): view-tickets, back-home. FRONTEND AUTH BOOTSTRAP FOR TESTS: web storage layer wraps values via JSON.stringify -> to inject a session in a Playwright run, set localStorage.setItem('tickerai_session_token', JSON.stringify(token)) THEN reload the page (AuthContext bootstraps from AsyncStorage on mount). Do NOT complete Razorpay payment on the preview — keys are LIVE; use crafted HMAC signature via /api/payments/razorpay/verify to create tickets without charging.",
+  "rca_of_issue": "No production bugs identified. All acceptance criteria from the review request are green end-to-end. One minor observation: /app/frontend/app/booking/[id].tsx does not expose a testID='continue-payment' — booking CTA visible visually but not programmatically discoverable; documented under action_items as optional improvement."
+}

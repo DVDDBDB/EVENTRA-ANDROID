@@ -1,4 +1,6 @@
-from fastapi import FastAPI, APIRouter, Depends, Header, HTTPException, Query
+from fastapi import FastAPI, APIRouter, Depends, Header, HTTPException, Query, UploadFile, File
+from fastapi.responses import Response
+from fastapi.concurrency import run_in_threadpool
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -33,6 +35,53 @@ import hmac
 RAZORPAY_KEY_ID = os.environ.get('RAZORPAY_KEY_ID', '')
 RAZORPAY_KEY_SECRET = os.environ.get('RAZORPAY_KEY_SECRET', '')
 razorpay_client = razorpay.Client(auth=(RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET)) if RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET else None
+
+# Emergent Object Storage
+import requests as _requests
+STORAGE_BASE = (os.environ.get("INTEGRATION_PROXY_URL") or "").strip() or "https://integrations.emergentagent.com"
+STORAGE_URL = STORAGE_BASE.rstrip("/") + "/objstore/api/v1/storage"
+APP_NAME = "eventvexa"
+_storage_key = None
+
+
+def init_storage():
+    global _storage_key
+    if _storage_key:
+        return _storage_key
+    resp = _requests.post(f"{STORAGE_URL}/init", json={"emergent_key": EMERGENT_LLM_KEY}, timeout=30)
+    resp.raise_for_status()
+    _storage_key = resp.json()["storage_key"]
+    return _storage_key
+
+
+def storage_put(path: str, data: bytes, content_type: str) -> dict:
+    global _storage_key
+    key = init_storage()
+    resp = _requests.put(
+        f"{STORAGE_URL}/objects/{path}",
+        headers={"X-Storage-Key": key, "Content-Type": content_type}, data=data, timeout=120,
+    )
+    if resp.status_code == 503:
+        _storage_key = None
+        key = init_storage()
+        resp = _requests.put(
+            f"{STORAGE_URL}/objects/{path}",
+            headers={"X-Storage-Key": key, "Content-Type": content_type}, data=data, timeout=120,
+        )
+    resp.raise_for_status()
+    return resp.json()
+
+
+def storage_get(path: str):
+    global _storage_key
+    key = init_storage()
+    resp = _requests.get(f"{STORAGE_URL}/objects/{path}", headers={"X-Storage-Key": key}, timeout=60)
+    if resp.status_code == 503:
+        _storage_key = None
+        key = init_storage()
+        resp = _requests.get(f"{STORAGE_URL}/objects/{path}", headers={"X-Storage-Key": key}, timeout=60)
+    resp.raise_for_status()
+    return resp.content, resp.headers.get("Content-Type", "application/octet-stream")
 
 app = FastAPI()
 api_router = APIRouter(prefix="/api")
@@ -175,6 +224,11 @@ class InterestsRequest(BaseModel):
     interests: List[str]
 
 
+class ProfileUpdate(BaseModel):
+    name: Optional[str] = None
+    city: Optional[str] = None
+
+
 # ---------------------------------------------------------------------------
 # Auth utilities
 # ---------------------------------------------------------------------------
@@ -207,6 +261,7 @@ def user_public(u: dict) -> dict:
         "name": u.get("name", ""),
         "picture": u.get("picture"),
         "mobile": u.get("mobile"),
+        "city": u.get("city"),
         "wallet_balance": u.get("wallet_balance", 1500),
         "interests": u.get("interests", []),
         "favorites": u.get("favorites", []),
@@ -415,6 +470,65 @@ async def set_interests(body: InterestsRequest, user: CurrentUser):
     await db.users.update_one({"user_id": user["user_id"]}, {"$set": {"interests": body.interests}})
     user["interests"] = body.interests
     return {"user": user_public(user)}
+
+
+@api_router.post("/auth/profile")
+async def update_profile(body: ProfileUpdate, user: CurrentUser):
+    updates = {}
+    if body.name is not None:
+        name = body.name.strip()
+        if len(name) < 2:
+            raise HTTPException(status_code=400, detail="Please enter a valid name")
+        updates["name"] = name
+    if body.city is not None:
+        updates["city"] = body.city.strip()
+    if updates:
+        await db.users.update_one({"user_id": user["user_id"]}, {"$set": updates})
+        user.update(updates)
+    return {"user": user_public(user)}
+
+
+@api_router.post("/auth/avatar")
+async def upload_avatar(user: CurrentUser, file: UploadFile = File(...)):
+    data = await file.read()
+    if len(data) > 8 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Image too large (max 8MB)")
+    ext = "jpg"
+    ct = file.content_type or "image/jpeg"
+    if "png" in ct:
+        ext = "png"
+    elif "webp" in ct:
+        ext = "webp"
+    path = f"{APP_NAME}/uploads/{user['user_id']}/{uuid.uuid4().hex}.{ext}"
+    try:
+        await run_in_threadpool(storage_put, path, data, ct)
+    except Exception as e:
+        logger.error(f"Avatar upload failed: {e}")
+        raise HTTPException(status_code=502, detail="Upload failed, please try again")
+    await db.users.update_one({"user_id": user["user_id"]}, {"$set": {"picture": path}})
+    user["picture"] = path
+    return {"user": user_public(user), "path": path}
+
+
+@api_router.get("/files/{path:path}")
+async def serve_file(path: str, token: Optional[str] = Query(None), authorization: Optional[str] = Header(None)):
+    tok = token
+    if not tok and authorization and authorization.startswith("Bearer "):
+        tok = authorization.split(" ", 1)[1].strip()
+    if not tok:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    session = await db.user_sessions.find_one({"session_token": tok}, {"_id": 0})
+    if not session:
+        raise HTTPException(status_code=401, detail="Invalid session")
+    # Ownership: uploads path is {app}/uploads/{user_id}/...
+    parts = path.split("/")
+    if len(parts) >= 3 and parts[1] == "uploads" and parts[2] != session["user_id"]:
+        raise HTTPException(status_code=403, detail="Forbidden")
+    try:
+        content, ctype = await run_in_threadpool(storage_get, path)
+    except Exception:
+        raise HTTPException(status_code=404, detail="File not found")
+    return Response(content=content, media_type=ctype, headers={"Cache-Control": "public, max-age=86400"})
 
 
 # ---------------------------------------------------------------------------
@@ -725,6 +839,40 @@ async def verify_razorpay_payment(body: PaymentVerify, user: CurrentUser):
     return {"ticket": out, "status": "paid"}
 
 
+@api_router.get("/payments/history")
+async def payment_history(user: CurrentUser):
+    tickets = await db.tickets.find({"user_id": user["user_id"]}, {"_id": 0}).sort("purchased_at", -1).to_list(300)
+    history = []
+    for t in tickets:
+        pa = t.get("purchased_at")
+        history.append({
+            "id": t["ticket_id"],
+            "event_id": t.get("event_id"),
+            "event_title": t.get("event_title", ""),
+            "event_image": t.get("event_image", ""),
+            "amount": t.get("price_paid", 0),
+            "fees": t.get("fees", 0),
+            "quantity": t.get("quantity", 1),
+            "section": t.get("section", ""),
+            "currency": t.get("currency", "INR"),
+            "status": t.get("status", "confirmed"),
+            "method": "Razorpay" if t.get("payment_id") else "Free",
+            "purchased_at": pa.isoformat() if isinstance(pa, datetime) else pa,
+        })
+    total_spent = round(sum(h["amount"] for h in history), 2)
+    return {"history": history, "total_spent": total_spent, "count": len(history)}
+
+
+@api_router.get("/tickets/{ticket_id}")
+async def get_ticket(ticket_id: str, user: CurrentUser):
+    t = await db.tickets.find_one({"ticket_id": ticket_id, "user_id": user["user_id"]}, {"_id": 0})
+    if not t:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    if isinstance(t.get("purchased_at"), datetime):
+        t["purchased_at"] = t["purchased_at"].isoformat()
+    return {"ticket": t}
+
+
 @api_router.get("/tickets")
 async def my_tickets(user: CurrentUser):
     tickets = await db.tickets.find({"user_id": user["user_id"]}, {"_id": 0}).sort("purchased_at", -1).to_list(200)
@@ -981,6 +1129,11 @@ async def startup():
     await db.otp_codes.create_index("mobile")
     await db.otp_codes.create_index("expires_at", expireAfterSeconds=0)
     await db.payment_orders.create_index("razorpay_order_id", unique=True)
+    try:
+        await run_in_threadpool(init_storage)
+        logger.info("Object storage initialized")
+    except Exception as e:
+        logger.error(f"Storage init failed: {e}")
     await seed_events()
 
 

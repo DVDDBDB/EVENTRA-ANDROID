@@ -9,14 +9,18 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.emergent.tickerphoneapp.a3laqn"
+      "bundleIdentifier": "com.emergent.tickerphoneapp.a3laqn",
+      "infoPlist": {
+        "NSPhotoLibraryUsageDescription": "Choose a photo for your profile picture"
+      }
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#FFFFFF"
       },
-      "package": "com.emergent.tickerphoneapp.a3laqn"
+      "package": "com.emergent.tickerphoneapp.a3laqn",
+      "permissions": ["READ_MEDIA_IMAGES"]
     },
     "web": {
       "bundler": "metro",

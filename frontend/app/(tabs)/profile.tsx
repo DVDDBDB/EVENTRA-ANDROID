@@ -23,7 +23,7 @@ import { useAuth } from "@/src/context/AuthContext";
 import { useToast } from "@/src/components/Toast";
 import { useFavorites } from "@/src/hooks/useFavorites";
 import AppButton from "@/src/components/BrutalButton";
-import { api } from "@/src/api/client";
+import { api, resolveImageUrl } from "@/src/api/client";
 import { TicketItem, Recommendation } from "@/src/types";
 import { formatDateTime, formatPrice } from "@/src/format";
 import { makeStyles, fonts, colors } from "@/src/theme";
@@ -94,8 +94,8 @@ export default function Profile() {
   const quickActions = [
     { icon: Receipt, label: "My bookings", onPress: () => router.push("/(tabs)/tickets") },
     { icon: Heart, label: "Saved events", onPress: () => router.push("/saved") },
-    { icon: CreditCard, label: "Payments", onPress: () => toast.show("Payment history coming soon", "info") },
-    { icon: Question, label: "Help", onPress: () => toast.show("Support: help@eventra.app", "info") },
+    { icon: CreditCard, label: "Payments", onPress: () => router.push("/payments") },
+    { icon: Question, label: "Help", onPress: () => toast.show("Support: help@eventvexa.app", "info") },
   ];
 
   const nextEventId = nextTicket?.event_id ?? fallbackEvent?.event_id;
@@ -110,16 +110,20 @@ export default function Profile() {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}>
         {/* Greeting */}
         <View style={styles.greeting}>
-          <View style={styles.avatar}>
-            {user?.picture ? (
-              <Image source={{ uri: user.picture }} style={styles.avatarImg} contentFit="cover" />
+          <Pressable testID="edit-avatar" style={styles.avatar} onPress={() => router.push("/profile/edit")}>
+            {resolveImageUrl(user?.picture) ? (
+              <Image source={{ uri: resolveImageUrl(user?.picture)! }} style={styles.avatarImg} contentFit="cover" />
             ) : (
               <Text style={styles.avatarText}>{initials}</Text>
             )}
-          </View>
+          </Pressable>
           <View style={{ flex: 1 }}>
             <Text style={styles.hi}>Hi, {firstName}!</Text>
-            <Text style={styles.hiSub}>Good to see you back.</Text>
+            <Pressable testID="edit-profile" onPress={() => router.push("/profile/edit")}>
+              <Text style={styles.hiSub}>
+                {user?.city ? `${user.city} · ` : ""}Edit profile
+              </Text>
+            </Pressable>
           </View>
           <Pressable testID="notif-bell" style={styles.bell} onPress={() => toast.show("You're all caught up!", "info")}>
             <Bell size={22} color={colors.onSurface} weight="regular" />
