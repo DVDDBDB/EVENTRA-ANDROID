@@ -102,3 +102,8 @@ Note: The referenced "Oauth Integration 11" backend/database was NOT present in 
 - [x] Splash: light `splash-image.png` (logo on white) + NEW dark variant `splash-dark.png` (dark indigo bg #110D26, colored mark, WHITE "EventVexa" wordmark) wired via expo-splash-screen `dark` config for night mode.
 - [x] Primary buttons now use the purple→orange brand gradient (LinearGradient absolute-fill with pointerEvents="none" so taps still fire — verified no tap regression). Accent stays orange.
 - [x] **Download Ticket**: confirmation screen has "Save / share ticket" — captures the ticket card via react-native-view-shot; native shares via expo-sharing, web downloads a PNG. Installed react-native-view-shot, expo-sharing, expo-media-library.
+
+## Cinematic auth screens (2026-06)
+- [x] Login & Sign Up redesigned onto a full-screen cinematic Garba image (`assets/images/garba-bg.jpg`) with a subtle baked-in horizontal motion blur (sense of dance) + a dark-indigo vertical gradient overlay (`AuthBackground` component) for readability.
+- [x] Fields restyled as glass (translucent white, white text, light placeholders); logo = EV mark + white "EventVexa" wordmark; Google button stays solid white/sharp.
+- [x] Primary CTAs (Send OTP / Create account) keep the purple→orange logo gradient; verified taps still fire on the image background.

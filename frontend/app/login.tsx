@@ -8,8 +8,12 @@ import { useAuth } from "@/src/context/AuthContext";
 import { useToast } from "@/src/components/Toast";
 import AppButton from "@/src/components/BrutalButton";
 import BrandMark from "@/src/components/BrandMark";
-import { makeStyles, fonts, colors } from "@/src/theme";
+import AuthBackground from "@/src/components/AuthBackground";
+import { makeStyles, fonts } from "@/src/theme";
 import { ApiError } from "@/src/api/client";
+
+const ICON = "rgba(255,255,255,0.72)";
+const PLACEHOLDER = "rgba(255,255,255,0.5)";
 
 export default function Login() {
   const styles = useStyles();
@@ -90,18 +94,19 @@ export default function Login() {
   };
 
   return (
-    <View style={styles.root}>
+    <AuthBackground>
       <KeyboardAwareScrollView
         bottomOffset={24}
-        contentContainerStyle={{ paddingTop: insets.top + 32, paddingBottom: insets.bottom + 24, paddingHorizontal: 28, flexGrow: 1 }}
+        contentContainerStyle={{ paddingTop: insets.top + 40, paddingBottom: insets.bottom + 24, paddingHorizontal: 28, flexGrow: 1 }}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.logoRow}>
-          <BrandMark variant="full" height={82} />
+          <BrandMark height={54} />
+          <Text style={styles.logoWord}>EventVexa</Text>
         </View>
 
         <Text style={styles.headline}>Welcome back</Text>
-        <Text style={styles.subhead}>Sign in to continue to EventVexa</Text>
+        <Text style={styles.subhead}>Sign in to continue the celebration</Text>
 
         {/* Segmented control */}
         <View style={styles.segment}>
@@ -128,14 +133,14 @@ export default function Login() {
               <View style={styles.mobileRow}>
                 <View style={styles.prefix}>
                   <Text style={styles.prefixText}>+91</Text>
-                  <CaretDown size={14} color={colors.mutedStrong} weight="bold" />
+                  <CaretDown size={14} color={ICON} weight="bold" />
                 </View>
                 <TextInput
                   testID="input-mobile"
                   value={mobile}
                   onChangeText={setMobile}
                   placeholder="e.g. 98765 43210"
-                  placeholderTextColor={colors.muted}
+                  placeholderTextColor={PLACEHOLDER}
                   style={[styles.input, styles.mobileInput]}
                   keyboardType="phone-pad"
                   maxLength={10}
@@ -153,7 +158,7 @@ export default function Login() {
                 value={otp}
                 onChangeText={setOtp}
                 placeholder="6-digit code"
-                placeholderTextColor={colors.muted}
+                placeholderTextColor={PLACEHOLDER}
                 style={[styles.input, styles.otpInput]}
                 keyboardType="number-pad"
                 maxLength={6}
@@ -177,13 +182,13 @@ export default function Login() {
           <>
             <Text style={styles.label}>Email address</Text>
             <View style={styles.inputWrap}>
-              <EnvelopeSimple size={18} color={colors.muted} weight="bold" />
+              <EnvelopeSimple size={18} color={ICON} weight="bold" />
               <TextInput
                 testID="input-email"
                 value={email}
                 onChangeText={setEmail}
                 placeholder="you@example.com"
-                placeholderTextColor={colors.muted}
+                placeholderTextColor={PLACEHOLDER}
                 style={styles.inputFlex}
                 autoCapitalize="none"
                 keyboardType="email-address"
@@ -191,13 +196,13 @@ export default function Login() {
             </View>
             <Text style={[styles.label, { marginTop: 16 }]}>Password</Text>
             <View style={styles.inputWrap}>
-              <Lock size={18} color={colors.muted} weight="bold" />
+              <Lock size={18} color={ICON} weight="bold" />
               <TextInput
                 testID="input-password"
                 value={password}
                 onChangeText={setPassword}
                 placeholder="••••••••"
-                placeholderTextColor={colors.muted}
+                placeholderTextColor={PLACEHOLDER}
                 style={styles.inputFlex}
                 secureTextEntry
               />
@@ -220,7 +225,7 @@ export default function Login() {
           variant="outline"
           onPress={google}
           loading={googleBusy}
-          icon={<GoogleLogo size={18} color={colors.onSurface} weight="bold" />}
+          icon={<GoogleLogo size={18} color="#171334" weight="bold" />}
         />
 
         <View style={styles.spacer} />
@@ -231,38 +236,35 @@ export default function Login() {
           </Text>
         </Text>
       </KeyboardAwareScrollView>
-    </View>
+    </AuthBackground>
   );
 }
 
 const useStyles = makeStyles((t) => ({
-  root: { flex: 1, backgroundColor: t.colors.background },
-  logoRow: { flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 12, marginBottom: 28 },
-  logoMark: { width: 44, height: 44, borderRadius: 12, backgroundColor: t.colors.brandPrimary, alignItems: "center", justifyContent: "center" },
-  logoWord: { fontFamily: fonts.headingBold, fontSize: 30, letterSpacing: 0.3, color: t.colors.onSurface },
-  logoText: { fontFamily: fonts.headingBold, fontSize: 34, color: t.colors.onSurface },
-  headline: { fontFamily: fonts.serifBold, fontSize: 40, lineHeight: 46, color: t.colors.onSurface, textAlign: "center" },
-  subhead: { fontFamily: fonts.bodyMedium, fontSize: 15, color: t.colors.muted, textAlign: "center", marginTop: 6, marginBottom: 28 },
-  segment: { flexDirection: "row", backgroundColor: t.colors.surfaceSecondary, borderRadius: t.radius.pill, padding: 4, marginBottom: 24 },
+  logoRow: { flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 10, marginBottom: 26 },
+  logoWord: { fontFamily: fonts.headingBold, fontSize: 26, letterSpacing: 0.3, color: "#FFFFFF" },
+  headline: { fontFamily: fonts.serifBold, fontSize: 40, lineHeight: 46, color: "#FFFFFF", textAlign: "center" },
+  subhead: { fontFamily: fonts.bodyMedium, fontSize: 15, color: "rgba(255,255,255,0.72)", textAlign: "center", marginTop: 6, marginBottom: 28 },
+  segment: { flexDirection: "row", backgroundColor: "rgba(255,255,255,0.10)", borderRadius: t.radius.pill, padding: 4, marginBottom: 24, borderWidth: 1, borderColor: "rgba(255,255,255,0.14)" },
   segItem: { flex: 1, height: 44, alignItems: "center", justifyContent: "center", borderRadius: t.radius.pill },
   segActive: { backgroundColor: t.colors.brandPrimary },
-  segText: { fontFamily: fonts.bodyBold, fontSize: 15, color: t.colors.mutedStrong },
-  segTextActive: { color: t.colors.onBrand },
-  label: { fontFamily: fonts.bodyMedium, fontSize: 14, color: t.colors.mutedStrong, marginBottom: 8 },
+  segText: { fontFamily: fonts.bodyBold, fontSize: 15, color: "rgba(255,255,255,0.7)" },
+  segTextActive: { color: "#FFFFFF" },
+  label: { fontFamily: fonts.bodyMedium, fontSize: 14, color: "rgba(255,255,255,0.85)", marginBottom: 8 },
   mobileRow: { flexDirection: "row", gap: 10 },
-  prefix: { flexDirection: "row", alignItems: "center", gap: 6, height: 54, paddingHorizontal: 14, borderWidth: 1, borderColor: t.colors.border, borderRadius: t.radius.md, backgroundColor: t.colors.surface },
-  prefixText: { fontFamily: fonts.bodyBold, fontSize: 15, color: t.colors.onSurface },
-  input: { height: 54, borderWidth: 1, borderColor: t.colors.border, borderRadius: t.radius.md, paddingHorizontal: 14, fontFamily: fonts.bodyMedium, fontSize: 15, color: t.colors.onSurface, backgroundColor: t.colors.surface },
+  prefix: { flexDirection: "row", alignItems: "center", gap: 6, height: 54, paddingHorizontal: 14, borderWidth: 1, borderColor: "rgba(255,255,255,0.22)", borderRadius: t.radius.md, backgroundColor: "rgba(255,255,255,0.10)" },
+  prefixText: { fontFamily: fonts.bodyBold, fontSize: 15, color: "#FFFFFF" },
+  input: { height: 54, borderWidth: 1, borderColor: "rgba(255,255,255,0.22)", borderRadius: t.radius.md, paddingHorizontal: 14, fontFamily: fonts.bodyMedium, fontSize: 15, color: "#FFFFFF", backgroundColor: "rgba(255,255,255,0.10)" },
   mobileInput: { flex: 1 },
   otpInput: { letterSpacing: 6, fontFamily: fonts.bodyBold, fontSize: 18 },
-  inputWrap: { flexDirection: "row", alignItems: "center", gap: 10, height: 54, borderWidth: 1, borderColor: t.colors.border, borderRadius: t.radius.md, paddingHorizontal: 14, backgroundColor: t.colors.surface },
-  inputFlex: { flex: 1, fontFamily: fonts.bodyMedium, fontSize: 15, color: t.colors.onSurface },
+  inputWrap: { flexDirection: "row", alignItems: "center", gap: 10, height: 54, borderWidth: 1, borderColor: "rgba(255,255,255,0.22)", borderRadius: t.radius.md, paddingHorizontal: 14, backgroundColor: "rgba(255,255,255,0.10)" },
+  inputFlex: { flex: 1, fontFamily: fonts.bodyMedium, fontSize: 15, color: "#FFFFFF" },
   resendRow: { alignItems: "center", marginTop: 16 },
-  resendText: { fontFamily: fonts.bodyBold, fontSize: 14, color: t.colors.brand },
+  resendText: { fontFamily: fonts.bodyBold, fontSize: 14, color: t.colors.accent },
   divider: { flexDirection: "row", alignItems: "center", marginVertical: 22, gap: 12 },
-  line: { flex: 1, height: 1, backgroundColor: t.colors.border },
-  orText: { fontFamily: fonts.bodyMedium, fontSize: 13, color: t.colors.muted },
+  line: { flex: 1, height: 1, backgroundColor: "rgba(255,255,255,0.2)" },
+  orText: { fontFamily: fonts.bodyMedium, fontSize: 13, color: "rgba(255,255,255,0.6)" },
   spacer: { flex: 1, minHeight: 24 },
-  footerText: { fontFamily: fonts.bodyMedium, fontSize: 15, color: t.colors.muted, textAlign: "center", marginTop: 12 },
-  footerLink: { fontFamily: fonts.bodyBold, color: t.colors.brand },
+  footerText: { fontFamily: fonts.bodyMedium, fontSize: 15, color: "rgba(255,255,255,0.7)", textAlign: "center", marginTop: 12 },
+  footerLink: { fontFamily: fonts.bodyBold, color: t.colors.accent },
 }));

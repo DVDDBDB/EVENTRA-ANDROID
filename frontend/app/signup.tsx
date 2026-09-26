@@ -1,7 +1,5 @@
 import React, { useState } from "react";
 import { View, Text, TextInput, Pressable } from "react-native";
-import { Image } from "expo-image";
-import { LinearGradient } from "expo-linear-gradient";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -10,11 +8,12 @@ import { useAuth } from "@/src/context/AuthContext";
 import { useToast } from "@/src/components/Toast";
 import AppButton from "@/src/components/BrutalButton";
 import BrandMark from "@/src/components/BrandMark";
-import { makeStyles, fonts, colors } from "@/src/theme";
+import AuthBackground from "@/src/components/AuthBackground";
+import { makeStyles, fonts } from "@/src/theme";
 import { ApiError } from "@/src/api/client";
 
-const BANNER =
-  "https://images.unsplash.com/photo-1583316174775-bd6dc0e9f298?crop=entropy&cs=srgb&fm=jpg&q=85&w=600";
+const ICON = "rgba(255,255,255,0.72)";
+const PLACEHOLDER = "rgba(255,255,255,0.5)";
 
 export default function SignUp() {
   const styles = useStyles();
@@ -74,178 +73,155 @@ export default function SignUp() {
   };
 
   return (
-    <View style={styles.root}>
+    <AuthBackground>
       <KeyboardAwareScrollView
         bottomOffset={24}
-        contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
+        contentContainerStyle={{ paddingTop: insets.top + 32, paddingBottom: insets.bottom + 24, paddingHorizontal: 28 }}
         showsVerticalScrollIndicator={false}
       >
-        {/* Brand banner */}
-        <View style={[styles.banner, { paddingTop: insets.top + 12 }]}>
-          <Image source={{ uri: BANNER }} style={styles.bannerImg} contentFit="cover" />
-          <LinearGradient
-            colors={["rgba(250,250,250,1)", "rgba(250,250,250,0.75)", "rgba(250,250,250,0)"]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 0 }}
-            style={styles.bannerScrim}
-          />
-          <View style={styles.bannerContent}>
-            <View style={styles.logoRow}>
-              <View style={styles.logoChip}>
-                <BrandMark height={20} />
-              </View>
-              <Text style={styles.logoText}>EventVexa</Text>
-            </View>
-            <Text style={styles.script}>More events,{"\n"}brighter tomorrows</Text>
-          </View>
+        <View style={styles.logoRow}>
+          <BrandMark height={40} />
+          <Text style={styles.logoWord}>EventVexa</Text>
         </View>
+        <Text style={styles.script}>More events, brighter tomorrows</Text>
 
-        <View style={styles.form}>
-          <Text style={styles.headline}>Create your account</Text>
-          <Text style={styles.subhead}>Join EventVexa and be part of unforgettable experiences.</Text>
+        <Text style={styles.headline}>Create your account</Text>
+        <Text style={styles.subhead}>Join EventVexa and be part of unforgettable experiences.</Text>
 
-          {!otpStep ? (
-            <>
-              <Text style={styles.label}>Full name</Text>
-              <View style={styles.inputWrap}>
-                <UserIcon size={18} color={colors.muted} weight="bold" />
-                <TextInput
-                  testID="input-name-signup"
-                  value={name}
-                  onChangeText={setName}
-                  placeholder="e.g. Rohan Mehta"
-                  placeholderTextColor={colors.muted}
-                  style={styles.inputFlex}
-                  autoCapitalize="words"
-                />
-              </View>
-
-              <Text style={[styles.label, { marginTop: 16 }]}>Mobile number</Text>
-              <View style={styles.mobileRow}>
-                <View style={styles.prefix}>
-                  <Phone size={16} color={colors.mutedStrong} weight="bold" />
-                  <Text style={styles.prefixText}>+91</Text>
-                  <CaretDown size={14} color={colors.mutedStrong} weight="bold" />
-                </View>
-                <TextInput
-                  testID="input-mobile-signup"
-                  value={mobile}
-                  onChangeText={setMobile}
-                  placeholder="e.g. 98765 43210"
-                  placeholderTextColor={colors.muted}
-                  style={[styles.input, styles.mobileInput]}
-                  keyboardType="phone-pad"
-                  maxLength={10}
-                />
-              </View>
-
-              <Text style={[styles.label, { marginTop: 16 }]}>Email address</Text>
-              <View style={styles.inputWrap}>
-                <EnvelopeSimple size={18} color={colors.muted} weight="bold" />
-                <TextInput
-                  testID="input-email-signup"
-                  value={email}
-                  onChangeText={setEmail}
-                  placeholder="e.g. rohan@mehta.com"
-                  placeholderTextColor={colors.muted}
-                  style={styles.inputFlex}
-                  autoCapitalize="none"
-                  keyboardType="email-address"
-                />
-              </View>
-
-              <Pressable testID="agree-checkbox" style={styles.agreeRow} onPress={() => setAgree((a) => !a)}>
-                <View style={[styles.checkbox, agree && styles.checkboxOn]}>
-                  {agree && <Check size={14} color={colors.onBrand} weight="bold" />}
-                </View>
-                <Text style={styles.agreeText}>
-                  I agree to the <Text style={styles.link}>Terms</Text> & <Text style={styles.link}>Privacy Policy</Text>
-                </Text>
-              </Pressable>
-
-              <View style={{ marginTop: 16 }}>
-                <AppButton testID="create-account" label="Create account" onPress={createAccount} loading={busy} />
-              </View>
-            </>
-          ) : (
-            <>
-              <Text style={styles.label}>Enter OTP sent to +91 {mobile}</Text>
+        {!otpStep ? (
+          <>
+            <Text style={styles.label}>Full name</Text>
+            <View style={styles.inputWrap}>
+              <UserIcon size={18} color={ICON} weight="bold" />
               <TextInput
-                testID="input-otp-signup"
-                value={otp}
-                onChangeText={setOtp}
-                placeholder="6-digit code"
-                placeholderTextColor={colors.muted}
-                style={[styles.input, styles.otpInput]}
-                keyboardType="number-pad"
-                maxLength={6}
+                testID="input-name-signup"
+                value={name}
+                onChangeText={setName}
+                placeholder="e.g. Rohan Mehta"
+                placeholderTextColor={PLACEHOLDER}
+                style={styles.inputFlex}
+                autoCapitalize="words"
               />
-              <View style={{ marginTop: 20 }}>
-                <AppButton testID="verify-otp-signup" label="Verify & create account" onPress={verify} loading={busy} />
+            </View>
+
+            <Text style={[styles.label, { marginTop: 16 }]}>Mobile number</Text>
+            <View style={styles.mobileRow}>
+              <View style={styles.prefix}>
+                <Phone size={16} color={ICON} weight="bold" />
+                <Text style={styles.prefixText}>+91</Text>
+                <CaretDown size={14} color={ICON} weight="bold" />
               </View>
-              <Pressable style={styles.resendRow} onPress={() => { setOtpStep(false); setOtp(""); }}>
-                <Text style={styles.link}>Edit details or resend</Text>
-              </Pressable>
-            </>
-          )}
+              <TextInput
+                testID="input-mobile-signup"
+                value={mobile}
+                onChangeText={setMobile}
+                placeholder="e.g. 98765 43210"
+                placeholderTextColor={PLACEHOLDER}
+                style={[styles.input, styles.mobileInput]}
+                keyboardType="phone-pad"
+                maxLength={10}
+              />
+            </View>
 
-          <View style={styles.divider}>
-            <View style={styles.line} />
-            <Text style={styles.orText}>or continue with</Text>
-            <View style={styles.line} />
-          </View>
+            <Text style={[styles.label, { marginTop: 16 }]}>Email address</Text>
+            <View style={styles.inputWrap}>
+              <EnvelopeSimple size={18} color={ICON} weight="bold" />
+              <TextInput
+                testID="input-email-signup"
+                value={email}
+                onChangeText={setEmail}
+                placeholder="e.g. rohan@mehta.com"
+                placeholderTextColor={PLACEHOLDER}
+                style={styles.inputFlex}
+                autoCapitalize="none"
+                keyboardType="email-address"
+              />
+            </View>
 
-          <AppButton
-            testID="google-button"
-            label="Sign up with Google"
-            variant="outline"
-            onPress={google}
-            loading={googleBusy}
-            icon={<GoogleLogo size={18} color={colors.onSurface} weight="bold" />}
-          />
+            <Pressable testID="agree-checkbox" style={styles.agreeRow} onPress={() => setAgree((a) => !a)}>
+              <View style={[styles.checkbox, agree && styles.checkboxOn]}>
+                {agree && <Check size={14} color="#FFFFFF" weight="bold" />}
+              </View>
+              <Text style={styles.agreeText}>
+                I agree to the <Text style={styles.link}>Terms</Text> & <Text style={styles.link}>Privacy Policy</Text>
+              </Text>
+            </Pressable>
 
-          <Text style={styles.footerText}>
-            Already have an account?{" "}
-            <Text testID="go-login" style={styles.link} onPress={() => router.back()}>
-              Log in
-            </Text>
-          </Text>
+            <View style={{ marginTop: 16 }}>
+              <AppButton testID="create-account" label="Create account" onPress={createAccount} loading={busy} />
+            </View>
+          </>
+        ) : (
+          <>
+            <Text style={styles.label}>Enter OTP sent to +91 {mobile}</Text>
+            <TextInput
+              testID="input-otp-signup"
+              value={otp}
+              onChangeText={setOtp}
+              placeholder="6-digit code"
+              placeholderTextColor={PLACEHOLDER}
+              style={[styles.input, styles.otpInput]}
+              keyboardType="number-pad"
+              maxLength={6}
+            />
+            <View style={{ marginTop: 20 }}>
+              <AppButton testID="verify-otp-signup" label="Verify & create account" onPress={verify} loading={busy} />
+            </View>
+            <Pressable style={styles.resendRow} onPress={() => { setOtpStep(false); setOtp(""); }}>
+              <Text style={styles.link}>Edit details or resend</Text>
+            </Pressable>
+          </>
+        )}
+
+        <View style={styles.divider}>
+          <View style={styles.line} />
+          <Text style={styles.orText}>or continue with</Text>
+          <View style={styles.line} />
         </View>
+
+        <AppButton
+          testID="google-button"
+          label="Sign up with Google"
+          variant="outline"
+          onPress={google}
+          loading={googleBusy}
+          icon={<GoogleLogo size={18} color="#171334" weight="bold" />}
+        />
+
+        <Text style={styles.footerText}>
+          Already have an account?{" "}
+          <Text testID="go-login" style={styles.link} onPress={() => router.back()}>
+            Log in
+          </Text>
+        </Text>
       </KeyboardAwareScrollView>
-    </View>
+    </AuthBackground>
   );
 }
 
 const useStyles = makeStyles((t) => ({
-  root: { flex: 1, backgroundColor: t.colors.background },
-  banner: { height: 170, backgroundColor: t.colors.background },
-  bannerImg: { position: "absolute", right: 0, top: 0, bottom: 0, width: "70%", height: "100%" },
-  bannerScrim: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0 },
-  bannerContent: { flex: 1, paddingHorizontal: 28, justifyContent: "center" },
-  logoRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  logoChip: { paddingHorizontal: 8, paddingVertical: 7, borderRadius: 10, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
-  logoText: { fontFamily: fonts.headingBold, fontSize: 26, color: t.colors.onSurface },
-  script: { fontFamily: fonts.serifMedium, fontSize: 20, lineHeight: 24, color: t.colors.brand, marginTop: 12, fontStyle: "italic" },
-  form: { paddingHorizontal: 28, paddingTop: 8 },
-  headline: { fontFamily: fonts.serifBold, fontSize: 34, lineHeight: 40, color: t.colors.onSurface },
-  subhead: { fontFamily: fonts.bodyMedium, fontSize: 15, color: t.colors.muted, marginTop: 6, marginBottom: 22, lineHeight: 21 },
-  label: { fontFamily: fonts.bodyMedium, fontSize: 14, color: t.colors.mutedStrong, marginBottom: 8 },
-  inputWrap: { flexDirection: "row", alignItems: "center", gap: 10, height: 54, borderWidth: 1, borderColor: t.colors.border, borderRadius: t.radius.md, paddingHorizontal: 14, backgroundColor: t.colors.surface },
-  inputFlex: { flex: 1, fontFamily: fonts.bodyMedium, fontSize: 15, color: t.colors.onSurface },
+  logoRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },
+  logoWord: { fontFamily: fonts.headingBold, fontSize: 24, color: "#FFFFFF" },
+  script: { fontFamily: fonts.serifMedium, fontSize: 18, lineHeight: 22, color: t.colors.accent, marginTop: 10, marginBottom: 20, fontStyle: "italic", textAlign: "center" },
+  headline: { fontFamily: fonts.serifBold, fontSize: 34, lineHeight: 40, color: "#FFFFFF" },
+  subhead: { fontFamily: fonts.bodyMedium, fontSize: 15, color: "rgba(255,255,255,0.72)", marginTop: 6, marginBottom: 22, lineHeight: 21 },
+  label: { fontFamily: fonts.bodyMedium, fontSize: 14, color: "rgba(255,255,255,0.85)", marginBottom: 8 },
+  inputWrap: { flexDirection: "row", alignItems: "center", gap: 10, height: 54, borderWidth: 1, borderColor: "rgba(255,255,255,0.22)", borderRadius: t.radius.md, paddingHorizontal: 14, backgroundColor: "rgba(255,255,255,0.10)" },
+  inputFlex: { flex: 1, fontFamily: fonts.bodyMedium, fontSize: 15, color: "#FFFFFF" },
   mobileRow: { flexDirection: "row", gap: 10 },
-  prefix: { flexDirection: "row", alignItems: "center", gap: 6, height: 54, paddingHorizontal: 14, borderWidth: 1, borderColor: t.colors.border, borderRadius: t.radius.md, backgroundColor: t.colors.surface },
-  prefixText: { fontFamily: fonts.bodyBold, fontSize: 15, color: t.colors.onSurface },
-  input: { height: 54, borderWidth: 1, borderColor: t.colors.border, borderRadius: t.radius.md, paddingHorizontal: 14, fontFamily: fonts.bodyMedium, fontSize: 15, color: t.colors.onSurface, backgroundColor: t.colors.surface },
+  prefix: { flexDirection: "row", alignItems: "center", gap: 6, height: 54, paddingHorizontal: 14, borderWidth: 1, borderColor: "rgba(255,255,255,0.22)", borderRadius: t.radius.md, backgroundColor: "rgba(255,255,255,0.10)" },
+  prefixText: { fontFamily: fonts.bodyBold, fontSize: 15, color: "#FFFFFF" },
+  input: { height: 54, borderWidth: 1, borderColor: "rgba(255,255,255,0.22)", borderRadius: t.radius.md, paddingHorizontal: 14, fontFamily: fonts.bodyMedium, fontSize: 15, color: "#FFFFFF", backgroundColor: "rgba(255,255,255,0.10)" },
   mobileInput: { flex: 1 },
   otpInput: { letterSpacing: 6, fontFamily: fonts.bodyBold, fontSize: 18 },
   agreeRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 16 },
-  checkbox: { width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, borderColor: t.colors.borderStrong, alignItems: "center", justifyContent: "center", backgroundColor: t.colors.surface },
+  checkbox: { width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, borderColor: "rgba(255,255,255,0.4)", alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.10)" },
   checkboxOn: { backgroundColor: t.colors.brandPrimary, borderColor: t.colors.brandPrimary },
-  agreeText: { flex: 1, fontFamily: fonts.bodyMedium, fontSize: 14, color: t.colors.mutedStrong },
-  link: { fontFamily: fonts.bodyBold, color: t.colors.brand },
+  agreeText: { flex: 1, fontFamily: fonts.bodyMedium, fontSize: 14, color: "rgba(255,255,255,0.85)" },
+  link: { fontFamily: fonts.bodyBold, color: t.colors.accent },
   resendRow: { alignItems: "center", marginTop: 16 },
   divider: { flexDirection: "row", alignItems: "center", marginVertical: 20, gap: 12 },
-  line: { flex: 1, height: 1, backgroundColor: t.colors.border },
-  orText: { fontFamily: fonts.bodyMedium, fontSize: 13, color: t.colors.muted },
-  footerText: { fontFamily: fonts.bodyMedium, fontSize: 15, color: t.colors.muted, textAlign: "center", marginTop: 20 },
+  line: { flex: 1, height: 1, backgroundColor: "rgba(255,255,255,0.2)" },
+  orText: { fontFamily: fonts.bodyMedium, fontSize: 13, color: "rgba(255,255,255,0.6)" },
+  footerText: { fontFamily: fonts.bodyMedium, fontSize: 15, color: "rgba(255,255,255,0.7)", textAlign: "center", marginTop: 20 },
 }));
