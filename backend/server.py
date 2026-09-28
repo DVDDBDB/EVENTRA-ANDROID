@@ -115,6 +115,7 @@ class User(BaseModel):
     name: str
     picture: Optional[str] = None
     auth_provider: str = "email"  # email | google
+    role: str = "user"  # user | organizer
     interests: List[str] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=now_utc)
 
@@ -265,6 +266,7 @@ def user_public(u: dict) -> dict:
         "wallet_balance": u.get("wallet_balance", 1500),
         "interests": u.get("interests", []),
         "favorites": u.get("favorites", []),
+        "role": u.get("role", "user"),
         "auth_provider": u.get("auth_provider", "email"),
     }
 

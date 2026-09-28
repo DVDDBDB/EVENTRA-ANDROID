@@ -107,3 +107,11 @@ Note: The referenced "Oauth Integration 11" backend/database was NOT present in 
 - [x] Login & Sign Up redesigned onto a full-screen cinematic Garba image (`assets/images/garba-bg.jpg`) with a subtle baked-in horizontal motion blur (sense of dance) + a dark-indigo vertical gradient overlay (`AuthBackground` component) for readability.
 - [x] Fields restyled as glass (translucent white, white text, light placeholders); logo = EV mark + white "EventVexa" wordmark; Google button stays solid white/sharp.
 - [x] Primary CTAs (Send OTP / Create account) keep the purple→orange logo gradient; verified taps still fire on the image background.
+
+## Migration to eventvexa.com backend + organizer role (2026-06) — IN PROGRESS
+- Decision: mobile will call the eventvexa.com API directly (skip mobile FastAPI). Base API = https://eventvexa.com/api. Auth = Bearer token.
+- API discovered (from web bundle): auth `/api/auth/login`, `/auth/register`, `/auth/google` (POST {code, redirect_uri, role} → {token, user}), `/auth/mobile/request|verify`, `/auth/me`; data `/api/events` (schema: id, banner, images, city/cities, genre/category, min_price, is_free, date/dates, capacity, sold, rating…), `/api/cities`; organizer suite `/api/organizer/dashboard|events|attendees|analytics|coupons|checkin…` (all 401 without Bearer). Google uses auth-code flow, web client_id `40709551994-…`, redirect_uri `<origin>/auth/google`.
+- [x] Added `role` ("user"|"organizer") to app `AppUser` type and backend User model + user_public (additive, safe).
+- Plan: Phase 1 = point mobile to eventvexa.com + role-gated Organizer dashboard (events/attendees/counts) + all auth (Google/OTP/email) on eventvexa.com; Phase 2 = migrate consumer screens (booking, tickets, favorites) to the new schema.
+- BLOCKERS (waiting on user): (1) mobile Google client_id + backend configured to accept it (they'll update backend to accept a new mobile client's secret) — client_id NOT yet provided; (2) CORS not yet enabled for the preview origin and no test organizer login/token yet (needed to test in web preview). Base-swap NOT started to avoid breaking the working app before it can be tested.
+- Organizer create-event form: minimal fields (title, category, city, venue, date, price/capacity) per user.

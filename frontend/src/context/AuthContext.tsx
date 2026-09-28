@@ -20,6 +20,7 @@ export type AppUser = {
   picture?: string | null;
   mobile?: string | null;
   city?: string | null;
+  role?: "user" | "organizer" | string | null;
   wallet_balance?: number;
   interests: string[];
   auth_provider: string;
