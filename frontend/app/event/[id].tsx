@@ -20,6 +20,7 @@ import {
 } from "phosphor-react-native";
 import { Share, Platform } from "react-native";
 import { api } from "@/src/api/client";
+import { vexaEventToItem } from "@/src/api/adapters";
 import { EventItem } from "@/src/types";
 import { formatDateTime, formatPrice } from "@/src/format";
 import { LoadingView, ErrorView } from "@/src/components/StateViews";
@@ -41,7 +42,10 @@ export default function EventDetail() {
 
   const eventQuery = useQuery({
     queryKey: ["event", id],
-    queryFn: () => api.get<{ event: EventItem }>(`/events/${id}`),
+    queryFn: async () => {
+      const v = await api.get<any>(`/events/${id}`);
+      return { event: vexaEventToItem(v.event ?? v) };
+    },
   });
 
   const favQuery = useFavorites();

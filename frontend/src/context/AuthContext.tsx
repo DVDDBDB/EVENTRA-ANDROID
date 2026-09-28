@@ -9,6 +9,7 @@ import {
   clearToken,
   loadStoredToken,
   setAuthToken,
+  ApiError,
 } from "@/src/api/client";
 
 WebBrowser.maybeCompleteAuthSession();
@@ -20,7 +21,7 @@ export type AppUser = {
   picture?: string | null;
   mobile?: string | null;
   city?: string | null;
-  role?: "user" | "organizer" | string | null;
+  role?: "customer" | "organizer" | "admin" | string | null;
   wallet_balance?: number;
   interests: string[];
   auth_provider: string;
@@ -52,6 +53,23 @@ function extractSessionId(url: string | null): string | null {
   return m ? decodeURIComponent(m[1]) : null;
 }
 
+// Map an EventVexa API user object to our AppUser shape.
+function mapUser(raw: any): AppUser {
+  const u = raw && raw.user ? raw.user : raw;
+  return {
+    user_id: u.id ?? u.user_id ?? "",
+    email: u.email ?? "",
+    name: u.name ?? u.full_name ?? "",
+    picture: u.avatar ?? u.photo ?? u.picture ?? null,
+    mobile: u.mobile ?? u.phone ?? null,
+    city: u.city ?? null,
+    role: u.role ?? "customer",
+    wallet_balance: u.wallet_balance ?? u.wallet ?? undefined,
+    interests: u.interests ?? [],
+    auth_provider: u.auth_provider ?? "email",
+  };
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AppUser | null>(null);
   const [loading, setLoading] = useState(true);
@@ -71,8 +89,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const token = await loadStoredToken();
       if (token) {
         try {
-          const res = await api.get<{ user: AppUser }>("/auth/me");
-          setUser(res.user);
+          const res = await api.get<any>("/auth/me");
+          setUser(mapUser(res));
         } catch {
           await clearToken();
           setUser(null);
@@ -100,64 +118,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [bootstrap, exchangeSessionId]);
 
   const loginEmail = async (email: string, password: string) => {
-    const res = await api.post<{ session_token: string; user: AppUser }>("/auth/login", {
-      email,
-      password,
-    });
-    await persistToken(res.session_token);
-    setUser(res.user);
+    const res = await api.post<any>("/auth/login", { email, password });
+    await persistToken(res.token);
+    setUser(mapUser(res.user));
   };
 
   const registerEmail = async (email: string, password: string, name: string) => {
-    const res = await api.post<{ session_token: string; user: AppUser }>("/auth/register", {
-      email,
-      password,
-      name,
-    });
-    await persistToken(res.session_token);
-    setUser(res.user);
+    // EventVexa: register then verify email OTP. If a token is returned, log in directly.
+    const res = await api.post<any>("/auth/register", { email, password, name });
+    if (res && res.token) {
+      await persistToken(res.token);
+      setUser(mapUser(res.user));
+    }
   };
 
   const requestOtp = async (mobile: string) => {
-    return api.post<{ dev_mode: boolean; dev_otp?: string }>("/auth/otp/request", { mobile });
+    const res = await api.post<any>("/auth/mobile/request", { mobile });
+    return { dev_mode: !!res?.dev_otp, dev_otp: res?.dev_otp };
   };
 
-  const verifyOtp = async (mobile: string, otp: string, name?: string, email?: string) => {
-    const res = await api.post<{ session_token: string; user: AppUser }>("/auth/otp/verify", {
-      mobile,
-      otp,
-      name,
-      email,
-    });
-    await persistToken(res.session_token);
-    setUser(res.user);
+  const verifyOtp = async (mobile: string, otp: string, _name?: string, _email?: string) => {
+    const res = await api.post<any>("/auth/mobile/verify", { mobile, otp });
+    await persistToken(res.token);
+    setUser(mapUser(res.user));
   };
 
   const loginGoogle = async () => {
-    const redirectUrl =
-      Platform.OS === "web" ? window.location.origin + "/" : Linking.createURL("");
-    const authUrl = `https://auth.emergentagent.com/?redirect=${encodeURIComponent(redirectUrl)}`;
-
-    if (Platform.OS === "web") {
-      window.location.href = authUrl;
-      return;
-    }
-    const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUrl);
-    let sid: string | null = null;
-    if (result.type === "success" && result.url) {
-      sid = extractSessionId(result.url);
-    }
-    if (!sid) {
-      const initial = await Linking.getInitialURL();
-      sid = extractSessionId(initial);
-    }
-    if (sid) await exchangeSessionId(sid);
+    // Native Google ID-token sign-in is being finalized on the backend.
+    throw new ApiError(0, "Google sign-in is being finalized — please use Email or Mobile for now.");
   };
 
   const logout = async () => {
-    try {
-      await api.post("/auth/logout");
-    } catch {}
     await clearToken();
     setAuthToken(null);
     setUser(null);
@@ -180,8 +171,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const refreshUser = async () => {
     try {
-      const res = await api.get<{ user: AppUser }>("/auth/me");
-      setUser(res.user);
+      const res = await api.get<any>("/auth/me");
+      setUser(mapUser(res));
     } catch {}
   };
 

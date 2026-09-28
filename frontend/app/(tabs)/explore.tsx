@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import { MagnifyingGlass, X, Sparkle, CaretRight } from "phosphor-react-native";
 import { api } from "@/src/api/client";
+import { vexaEventToItem } from "@/src/api/adapters";
 import { EventItem } from "@/src/types";
 import EventCard from "@/src/components/EventCard";
 import CategoryChips from "@/src/components/CategoryChips";
@@ -33,12 +34,13 @@ export default function Explore() {
 
   const eventsQuery = useQuery({
     queryKey: ["events", category, debounced],
-    queryFn: () => {
+    queryFn: async () => {
       const params = new URLSearchParams();
       if (category !== "All") params.append("category", category);
       if (debounced) params.append("q", debounced);
       const qs = params.toString();
-      return api.get<{ events: EventItem[] }>(`/events${qs ? `?${qs}` : ""}`);
+      const res = await api.get<{ events: any[] }>(`/events${qs ? `?${qs}` : ""}`);
+      return { events: (res.events ?? []).map(vexaEventToItem) };
     },
   });
 

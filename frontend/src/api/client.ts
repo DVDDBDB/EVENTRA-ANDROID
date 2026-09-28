@@ -1,6 +1,6 @@
 import { storage } from "@/src/utils/storage";
 
-const BASE = process.env.EXPO_PUBLIC_BACKEND_URL;
+const BASE = process.env.EXPO_PUBLIC_VEXA_API || process.env.EXPO_PUBLIC_BACKEND_URL;
 export const TOKEN_KEY = "tickerai_session_token";
 
 let inMemoryToken: string | null = null;

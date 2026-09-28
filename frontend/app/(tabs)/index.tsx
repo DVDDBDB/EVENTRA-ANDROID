@@ -14,6 +14,7 @@ import {
   Check,
 } from "phosphor-react-native";
 import { api } from "@/src/api/client";
+import { vexaEventToItem } from "@/src/api/adapters";
 import BrandMark from "@/src/components/BrandMark";
 import { EventItem } from "@/src/types";
 import { formatDayMonth, formatPrice } from "@/src/format";
@@ -42,12 +43,13 @@ export default function Home() {
 
   const eventsQuery = useQuery({
     queryKey: ["home-events", city, category],
-    queryFn: () => {
+    queryFn: async () => {
       const p = new URLSearchParams();
       if (city !== "All") p.append("city", city);
       if (category !== "All") p.append("category", category);
       const qs = p.toString();
-      return api.get<{ events: EventItem[] }>(`/events${qs ? `?${qs}` : ""}`);
+      const res = await api.get<{ events: any[] }>(`/events${qs ? `?${qs}` : ""}`);
+      return { events: (res.events ?? []).map(vexaEventToItem) };
     },
   });
 

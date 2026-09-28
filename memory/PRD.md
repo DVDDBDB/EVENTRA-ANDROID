@@ -115,3 +115,14 @@ Note: The referenced "Oauth Integration 11" backend/database was NOT present in 
 - Plan: Phase 1 = point mobile to eventvexa.com + role-gated Organizer dashboard (events/attendees/counts) + all auth (Google/OTP/email) on eventvexa.com; Phase 2 = migrate consumer screens (booking, tickets, favorites) to the new schema.
 - BLOCKERS (waiting on user): (1) mobile Google client_id + backend configured to accept it (they'll update backend to accept a new mobile client's secret) — client_id NOT yet provided; (2) CORS not yet enabled for the preview origin and no test organizer login/token yet (needed to test in web preview). Base-swap NOT started to avoid breaking the working app before it can be tested.
 - Organizer create-event form: minimal fields (title, category, city, venue, date, price/capacity) per user.
+
+### Phase 1 migration IMPLEMENTED (2026-06, verification pending CORS + org creds)
+- API base repointed to eventvexa.com via `EXPO_PUBLIC_VEXA_API=https://eventvexa.com` (client.ts BASE prefers it; still `${BASE}/api${path}`).
+- Auth rewired to eventvexa (src/context/AuthContext.tsx): login `{email,password}`→`{token,user}`; mobile OTP `/auth/mobile/request`+`/auth/mobile/verify` (existing users); `/auth/me`; token field = `token`; `mapUser()` maps id/name/avatar/mobile/role. Logout is client-side. Role values: customer/organizer/admin.
+- Google login guarded (throws friendly msg) until backend accepts `{id_token}` (currently `/auth/google` requires `code`). Register kept but backend returns 500 (pending their fix).
+- Role routing in app/_layout AuthGate: organizer → `/organizer`, else `/(tabs)`; organizer route group added.
+- Organizer screens built: app/organizer/{_layout,index(dashboard),events,attendees}.tsx using `/organizer/dashboard|events|attendees` (defensive rendering for unknown shapes).
+- Event browsing migrated to eventvexa schema via src/api/adapters.ts `vexaEventToItem` (home, explore, event/[id], booking/[id]). List = `{events,count}`; detail returned unwrapped.
+- Consumer Phase-2 features (booking POST, tickets, favorites, wallet, payments, profile edit, ai) still call old paths that don't exist on eventvexa → they show graceful error/empty states until Phase 2 migration.
+- App boots clean; login renders. NOT yet E2E-verified (CORS for preview not enabled; no organizer account provided).
+- PENDING USER: (1) enable CORS for preview origin; (2) organizer test email/password (or Bearer); (3) fix /auth/register 500; (4) deploy id_token support on /auth/google. Also: the Play demo account demo@eventvexa.app was seeded on the OLD backend — needs to exist on eventvexa now (create once register is fixed).

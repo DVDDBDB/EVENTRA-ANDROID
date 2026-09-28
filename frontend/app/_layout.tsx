@@ -25,8 +25,17 @@ function AuthGate() {
   useEffect(() => {
     if (loading) return;
     const inAuth = segments[0] === "login" || segments[0] === "signup";
-    if (!user && !inAuth) router.replace("/login");
-    else if (user && inAuth) router.replace("/(tabs)");
+    const inOrganizer = segments[0] === "organizer";
+    const isOrganizer = user?.role === "organizer";
+    if (!user && !inAuth) {
+      router.replace("/login");
+    } else if (user && inAuth) {
+      router.replace(isOrganizer ? "/organizer" : "/(tabs)");
+    } else if (user && isOrganizer && !inOrganizer) {
+      router.replace("/organizer");
+    } else if (user && !isOrganizer && inOrganizer) {
+      router.replace("/(tabs)");
+    }
   }, [user, loading, segments, router]);
 
   if (loading) {
@@ -46,6 +55,7 @@ function AuthGate() {
       <Stack.Screen name="login" />
       <Stack.Screen name="signup" options={{ presentation: "card" }} />
       <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="organizer" />
       <Stack.Screen name="event/[id]" options={{ presentation: "card" }} />
       <Stack.Screen name="booking/[id]" options={{ presentation: "card" }} />
       <Stack.Screen name="assistant" options={{ presentation: "card" }} />
