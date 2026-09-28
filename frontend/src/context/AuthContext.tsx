@@ -35,6 +35,7 @@ type AuthContextType = {
   requestOtp: (mobile: string) => Promise<{ dev_mode: boolean; dev_otp?: string }>;
   verifyOtp: (mobile: string, otp: string, name?: string, email?: string) => Promise<void>;
   loginGoogle: () => Promise<void>;
+  loginGoogleIdToken: (idToken: string, role?: string | null) => Promise<void>;
   logout: () => Promise<void>;
   updateInterests: (interests: string[]) => Promise<void>;
   updateProfile: (fields: { name?: string; city?: string }) => Promise<void>;
@@ -144,8 +145,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const loginGoogle = async () => {
-    // Native Google ID-token sign-in is being finalized on the backend.
-    throw new ApiError(0, "Google sign-in is being finalized — please use Email or Mobile for now.");
+    // Native Google ID-token sign-in is handled via the useGoogleSignIn hook,
+    // which calls loginGoogleIdToken() with the token. Stub for legacy callers.
+    throw new ApiError(0, "Use the Continue with Google button.");
+  };
+
+  const loginGoogleIdToken = async (idToken: string, role: string | null = null) => {
+    const res = await api.post<any>("/auth/google", { id_token: idToken, role });
+    await persistToken(res.token);
+    setUser(mapUser(res.user));
   };
 
   const logout = async () => {
@@ -186,6 +194,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         requestOtp,
         verifyOtp,
         loginGoogle,
+        loginGoogleIdToken,
         logout,
         updateInterests,
         updateProfile,

@@ -1162,6 +1162,31 @@ async def root():
     return {"message": "Eventra API"}
 
 
+@api_router.get("/health")
+async def health():
+    """Readiness check: verifies DB connectivity, storage config and key env vars."""
+    checks = {}
+    ok = True
+    # MongoDB
+    try:
+        await db.command("ping")
+        checks["database"] = "ok"
+    except Exception as e:
+        checks["database"] = f"error: {e}"
+        ok = False
+    # Object storage config
+    checks["object_storage"] = "configured" if EMERGENT_LLM_KEY else "missing_key"
+    # Payments config
+    checks["razorpay"] = "configured" if razorpay_client is not None else "not_configured"
+    status = "ok" if ok else "degraded"
+    return {
+        "status": status,
+        "service": "eventvexa-mobile-backend",
+        "checks": checks,
+        "timestamp": now_utc().isoformat(),
+    }
+
+
 app.include_router(api_router)
 
 app.add_middleware(

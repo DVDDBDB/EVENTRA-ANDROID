@@ -9,6 +9,7 @@ import { useToast } from "@/src/components/Toast";
 import AppButton from "@/src/components/BrutalButton";
 import BrandMark from "@/src/components/BrandMark";
 import AuthBackground from "@/src/components/AuthBackground";
+import { useGoogleSignIn } from "@/src/hooks/useGoogleSignIn";
 import { makeStyles, fonts } from "@/src/theme";
 import { ApiError } from "@/src/api/client";
 
@@ -19,7 +20,7 @@ export default function Login() {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { loginEmail, requestOtp, verifyOtp, loginGoogle } = useAuth();
+  const { loginEmail, requestOtp, verifyOtp, loginGoogleIdToken } = useAuth();
   const toast = useToast();
 
   const [mode, setMode] = useState<"mobile" | "email">("mobile");
@@ -85,13 +86,22 @@ export default function Login() {
   const google = async () => {
     setGoogleBusy(true);
     try {
-      await loginGoogle();
+      await promptAsync();
     } catch {
-      toast.show("Google sign-in failed", "error");
+      setGoogleBusy(false);
+    }
+  };
+
+  const onGoogleToken = async (idToken: string) => {
+    try {
+      await loginGoogleIdToken(idToken);
+    } catch (e) {
+      toast.show(e instanceof ApiError ? e.message : "Google sign-in failed", "error");
     } finally {
       setGoogleBusy(false);
     }
   };
+  const { promptAsync } = useGoogleSignIn(onGoogleToken);
 
   return (
     <AuthBackground>

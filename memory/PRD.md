@@ -126,3 +126,11 @@ Note: The referenced "Oauth Integration 11" backend/database was NOT present in 
 - Consumer Phase-2 features (booking POST, tickets, favorites, wallet, payments, profile edit, ai) still call old paths that don't exist on eventvexa → they show graceful error/empty states until Phase 2 migration.
 - App boots clean; login renders. NOT yet E2E-verified (CORS for preview not enabled; no organizer account provided).
 - PENDING USER: (1) enable CORS for preview origin; (2) organizer test email/password (or Bearer); (3) fix /auth/register 500; (4) deploy id_token support on /auth/google. Also: the Play demo account demo@eventvexa.app was seeded on the OLD backend — needs to exist on eventvexa now (create once register is fixed).
+
+### Phase 1 FINALIZED (2026-06 later)
+- Backend fixes confirmed via curl: register works (returns dev_otp), verify-email-otp returns {token,user}, /auth/google accepts {id_token} (verifies server-side), /auth/me shape = {id,email,role,name,first_name,last_name,mobile,email_verified,...}.
+- Wired Google ID-token login: src/hooks/useGoogleSignIn.ts (expo-auth-session Google.useIdTokenAuthRequest, clientId EXPO_PUBLIC_GOOGLE_CLIENT_ID=40709551994-5pg27a68fknsnig9p4d4lniubqndiaan...), AuthContext.loginGoogleIdToken → POST /auth/google {id_token, role}. Login & Signup use the hook. NOTE: real Google sign-in needs a dev/prod build (Expo Go/web can't complete native Google).
+- Email register+verify + mobile OTP + email login all wired to eventvexa; verified server-side.
+- Created + email-verified eventvexa accounts: demo@eventvexa.app/EventVexa@2026 (Play reviewer), mobiletest@eventvexa.app/Test@1234.
+- Added /api/health readiness endpoint to THIS project's backend (server.py) → {status, checks:{database,object_storage,razorpay}, timestamp}. Verified 200.
+- BLOCKER (still): CORS. Browser fetch from preview origin returns "Failed to fetch". API responses include access-control-allow-credentials:true + allow-methods/headers but NO access-control-allow-origin for https://ticker-phone-app.preview.emergentagent.com, and OPTIONS preflight returns 400. Fix needed on eventvexa: add that exact origin to allow_origins (can't use * with credentials) and make OPTIONS return 200/204 with ACAO. Until then, in-app (web) E2E can't be verified; native build has no CORS.
