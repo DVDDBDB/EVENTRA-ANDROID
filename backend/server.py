@@ -1137,6 +1137,24 @@ async def startup():
     except Exception as e:
         logger.error(f"Storage init failed: {e}")
     await seed_events()
+    await ensure_demo_account()
+
+
+async def ensure_demo_account():
+    """Idempotent demo reviewer account for App/Play Store review."""
+    email = "demo@eventvexa.app"
+    password = "EventVexa@2026"
+    existing = await db.users.find_one({"email": email})
+    if not existing:
+        user = User(user_id="user_demoreviewer01", email=email, name="Play Reviewer",
+                    auth_provider="email", role="user")
+        doc = user.model_dump()
+        doc["password_hash"] = hash_password(password)
+        await db.users.insert_one(doc)
+        logger.info("Seeded demo reviewer account")
+    else:
+        # keep the documented password valid on every boot
+        await db.users.update_one({"email": email}, {"$set": {"password_hash": hash_password(password)}})
 
 
 @api_router.get("/")
