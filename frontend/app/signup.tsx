@@ -66,8 +66,12 @@ export default function SignUp() {
     setGoogleBusy(true);
     try {
       await promptAsync();
-    } catch {
+    } catch (e: any) {
       setGoogleBusy(false);
+      const msg = e?.message || "Google sign-in failed";
+      if (!/cancel/i.test(`${e?.code} ${msg}`)) {
+        toast.show(`Google sign-in failed${e?.code ? ` [${e.code}]` : ""}: ${msg}`, "error");
+      }
     }
   };
 
