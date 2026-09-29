@@ -1,34 +1,54 @@
-import { useEffect, useRef } from "react";
-import * as Google from "expo-auth-session/providers/google";
-import * as WebBrowser from "expo-web-browser";
+import { useCallback, useRef } from "react";
+import { Platform } from "react-native";
+import { GoogleSignin } from "@react-native-google-signin/google-signin";
 
-WebBrowser.maybeCompleteAuthSession();
+// Web client ID is what we want as the ID token audience — eventvexa.com's
+// /auth/google already trusts it, so no backend change is needed.
+const WEB_CLIENT_ID =
+  process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID;
+const IOS_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
 
-const CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID;
+const isNative = Platform.OS === "ios" || Platform.OS === "android";
+
+let configured = false;
+function ensureConfigured() {
+  if (configured) return;
+  GoogleSignin.configure({
+    webClientId: WEB_CLIENT_ID,
+    ...(IOS_CLIENT_ID ? { iosClientId: IOS_CLIENT_ID } : {}),
+    offlineAccess: false,
+  });
+  configured = true;
+}
 
 /**
- * Native Google Sign-In that yields a Google ID token for our backend to
- * verify (POST /auth/google { id_token }). Works on a dev/production build;
- * in Expo Go / web it opens the Google consent in a browser.
+ * Native Google Sign-In (Android/iOS). Returns a Google ID token whose audience
+ * is the WEB client ID (via webClientId), which our backend verifies at
+ * POST /auth/google { id_token }. Only works in a real build — not Expo Go / web.
  */
 export function useGoogleSignIn(onIdToken: (idToken: string) => void) {
-  const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
-    clientId: CLIENT_ID,
-    androidClientId: CLIENT_ID,
-    iosClientId: CLIENT_ID,
-    webClientId: CLIENT_ID,
-  });
   const cb = useRef(onIdToken);
   cb.current = onIdToken;
 
-  useEffect(() => {
-    if (response?.type === "success") {
-      const idToken =
-        (response.params && response.params.id_token) ||
-        (response.authentication && (response.authentication as any).idToken);
-      if (idToken) cb.current(idToken);
+  const promptAsync = useCallback(async () => {
+    if (!isNative) {
+      throw new Error("Google sign-in only works in the installed EventVexa app.");
     }
-  }, [response]);
+    ensureConfigured();
+    await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+    // Sign out first so the account chooser always appears.
+    try {
+      await GoogleSignin.signOut();
+    } catch {}
+    const result: any = await GoogleSignin.signIn();
+    const idToken: string | undefined =
+      result?.data?.idToken ?? result?.idToken ?? result?.data?.user?.idToken;
+    if (idToken) {
+      cb.current(idToken);
+    } else {
+      throw new Error("Google did not return an ID token.");
+    }
+  }, []);
 
-  return { promptAsync, ready: !!request };
+  return { promptAsync, ready: isNative };
 }

@@ -152,7 +152,18 @@ Note: The referenced "Oauth Integration 11" backend/database was NOT present in 
   - Events list gained a Create button + per-event Coupons/Check-in actions; dashboard gained a Create link.
 - NOTE: `/categories` and `/recommendations` do NOT exist on eventvexa (use /genres). Legacy `assistant.tsx` AI chat still hits old paths (not migrated; out of scope).
 
+### Google sign-in fix for native builds (2026-06)
+- ROOT CAUSE: `useGoogleSignIn.ts` passed the single WEB client id as androidClientId/iosClientId to expo-auth-session — a web client can't authorize a native build, so Google login only worked on web/Expo Go and failed on the compiled APK/IPA.
+- FIX: switched to `@react-native-google-signin/google-signin@16.1.5`. `useGoogleSignIn.ts` (native) calls `GoogleSignin.configure({ webClientId, iosClientId? })` then `signIn()` and returns the ID token to `loginGoogleIdToken` → `POST /auth/google {id_token}`. Because `webClientId` = the existing web client (EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID, same value as EXPO_PUBLIC_GOOGLE_CLIENT_ID), the id_token audience stays the web client id, so eventvexa.com's /auth/google needs NO change.
+- `useGoogleSignIn.web.ts` added so the web bundle never imports the native module (web button throws a friendly "use the installed app" message). Interface unchanged: `{ promptAsync, ready }`.
+- app.json: installer added the `@react-native-google-signin/google-signin` config plugin. For iOS builds it also needs `iosUrlScheme` (reversed iOS client id) — pending user's iOS client.
+- USER ACTION REQUIRED (native-only; needs a fresh build):
+  1. Google Cloud Console (same project as web client 40709551994-…): create an **Android** OAuth client with package `com.emergent.tickerphoneapp.a3laqn` + the build's signing SHA-1 (from Emergent build / Play App Signing). No android client id goes in code — its existence + SHA-1 is what enables Google.
+  2. (iOS) create an **iOS** OAuth client with the same bundle id; set `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` and add `iosUrlScheme` (reversed iOS client id) to the config plugin in app.json.
+  3. Publish/redeploy and generate a NEW build. Cannot be tested in Expo Go / web preview.
+
 ### Branded animated splash + wallet/organizer/AI enhancements (2026-06) — iteration_10 PASS
+
 - Animated launch splash (`src/components/AnimatedSplash.tsx`, mounted in `app/_layout.tsx` over AuthGate; native splash held via expo-splash-screen preventAutoHide→hide on fontsLoaded): white screen with EV icon fade-in + scale 0.8→1, "EventVexa" wordmark slide-up, subtle light-grey Ticket + MusicNotes corner silhouettes (~6% opacity), bottom tagline "THE APEX OF EVENT DISCOVERY" (Satoshi, letter-spaced), then 500ms fade-out revealing the dark indigo login. Static native splash set to contain + imageWidth 200 for generous horizontal padding (app.json).
 - Wallet Event Reminders (`(tabs)/tickets.tsx`): per-ticket badge from show_date/time — "In X days" / "In Xh" / "Starting soon" (<3h, filled) / "Ended".
 - Wallet Ticket Share: "Send to a friend" opens a modal rendering the ticket (QR image + details) captured via react-native-view-shot → expo-sharing (native share sheet / web PNG download). No new deps.
