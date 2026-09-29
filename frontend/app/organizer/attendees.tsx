@@ -23,9 +23,9 @@ export default function OrganizerAttendees() {
 
   const renderItem = ({ item }: { item: any }) => {
     const name = item.name ?? item.attendee_name ?? item.full_name ?? "Guest";
-    const email = item.email ?? item.attendee_email ?? "";
-    const evt = item.event_title ?? item.event ?? "";
-    const qty = item.quantity ?? item.tickets ?? 1;
+    const email = item.email ?? item.attendee_email ?? item.contact ?? "";
+    const evt = item.event_title ?? item.event ?? item.category ?? "";
+    const qty = item.quantity ?? item.tickets ?? item.seats ?? 1;
     return (
       <View style={styles.card}>
         <View style={styles.avatar}><User size={18} color={colors.brand} weight="fill" /></View>

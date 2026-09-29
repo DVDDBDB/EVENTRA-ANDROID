@@ -1,0 +1,32 @@
+{
+  "summary": "EventVexa mobile Phase-1 migration to https://eventvexa.com/api — ALL 6 review targets GREEN in web preview. (1) Customer email login (customer@eventra.example / Customer@123): tab-email → input-email/input-password → email-login authenticated against eventvexa.com and routed to '/' (customer tabs). Home rendered 5 real EventVexa event cards (hero + 4 picks) with categories (Music), venues, prices (₹799, etc.) from GET /api/events?city=Ahmedabad. (2) Role-gated organizer routing: cleared token via localStorage + reload → returned to /login; logging in with organizer@eventra.example / Organizer@123 routed directly to /organizer (NOT customer tabs). AuthGate in app/_layout.tsx correctly branches on user.role === 'organizer'. (3) Organizer dashboard content verified: header shows 'Rangmanch Productions'; stat cards populated — Events=12, Tickets sold=6912, Revenue='Free' (analytics.revenue=0 from API; formatPrice(0)='Free'), Fill rate=40%. (4) go-events → /organizer/events → real events list (Rangmanch Live Night, Arijit Singh Live — India Tour, Aarav's 30th Birthday Bash, Improv Comedy Workshop, Indie Music Festival, Premier League Cricket Finals, Kids Carnival & Fun Fest, Midnight Gala (Invite Only), … 12 events total) with sold/capacity (e.g. 970/1700, 3930/6050, 22/40) and 'Published' status. back-button returned to /organizer. (5) go-attendees → /organizer/attendees → real attendees list (Karan Singh / karan@example.com / Midnight Gala; Ananya Iyer; Vikram Rao; Sana Khan; Rahul Mehta; Priya Patel — all with event titles + ×1 qty). back-button returned to /organizer. organizer-logout → returned to /login. (6) Event browsing: customer Home rendered real EventVexa events without errors. (7) Google button (google-button) present on login and initiates the flow (tap does not crash the app; native completion not possible in Expo web as noted in the request). (8) No CORS/network errors — POST /api/auth/login (customer + organizer), GET /api/events, /api/auth/me, /api/organizer/dashboard, /api/organizer/events, /api/organizer/attendees all returned data (verified via UI + curl). Only pre-existing cosmetic RN-web warnings ('shadow* deprecated', 'pointerEvents deprecated'); no runtime errors, no red screen.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/organizer (dashboard)", "issues": ["Revenue stat displays 'Free' when analytics.revenue is 0 because formatPrice(0) is used. For an organizer dashboard, a zero-revenue value shown as 'Free' is confusing — consider rendering '₹0' (or '—') explicitly when revenue==0 in app/organizer/index.tsx:38. Non-blocking; matches request expectations but worth polishing."]}
+    ],
+    "react_native_issues": [
+      {"component": "expo-linear-gradient (BrutalButton)", "issue": "Pre-existing cosmetic: 'props.pointerEvents is deprecated. Use style.pointerEvents' warning still fires from <LinearGradient pointerEvents=\"none\"> overlay. Reference: /app/frontend/src/components/BrutalButton.tsx:55. Non-blocking."},
+      {"component": "react-native-web StyleSheet", "issue": "Pre-existing 'shadow* style props are deprecated, use boxShadow' warnings persist across screens (unchanged from iter 5/6). Non-blocking."}
+    ]
+  },
+  "test_report_links": [],
+  "action_items": [
+    "(Polish) In app/organizer/index.tsx, render 'Revenue' as '₹0' (or '—') when analytics.revenue === 0 instead of formatPrice(0) → 'Free' which is misleading in an organizer analytics context.",
+    "(Optional nit) Migrate <LinearGradient pointerEvents=\"none\"> to style.pointerEvents in BrutalButton.tsx:55 to silence RN-Web deprecation warning."
+  ],
+  "critical_code_review_comments": [
+    "AuthGate role-gating in app/_layout.tsx is correct and idempotent: (a) unauth → /login, (b) auth+organizer NOT in /organizer → /organizer, (c) auth+non-organizer in /organizer → /(tabs). No infinite loop observed.",
+    "AuthContext.mapUser correctly reads role from either raw.user.role or raw.role and defaults to 'customer'. Token persisted via secureSet and Bearer header attached in api client. /auth/me bootstrap on cold start works.",
+    "OrganizerDashboard.pick() correctly handles multiple possible keys (events/total_events, sold/tickets_sold, revenue/total_revenue, capacity_pct). API returns capacity_pct=40 → '40%' rendering matches expected."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (frontend-only pass; backend contracts spot-checked via curl for /auth/login customer+organizer and /events → 200 with expected shape)", "frontend": "100% (6/6 review targets: customer login, role-gated organizer routing, dashboard stats, my events, attendees, google button + no CORS)"},
+  "seed_data_creation": "No seed data created. All data read from live eventvexa.com production (Rangmanch Productions organizer with 12 events / 6912 tickets sold / 40% fill).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Frontend BASE for API calls is process.env.EXPO_PUBLIC_VEXA_API=https://eventvexa.com (see /app/frontend/.env), NOT EXPO_PUBLIC_BACKEND_URL. Login response shape from eventvexa.com is {token, user:{id, email, name, role, ...}} — mapped by AuthContext.mapUser. Role-gate: user.role === 'organizer' routes to /organizer; anything else routes to /(tabs). To simulate logout in web preview quickly: `localStorage.removeItem('tickerai_session_token'); location.reload();`. Google native sign-in via expo-auth-session cannot complete in web/Expo Go — only presence + non-crash on tap should be asserted. Organizer dashboard maps analytics.capacity_pct → 'Fill rate' as `${Math.round(v)}%`. All 4 stat labels ('Events','Tickets sold','Revenue','Fill rate') must be present in DOM text.",
+  "rca_of_issue": "No bugs. Migration to eventvexa.com backend + role-gated organizer routing works end-to-end for both customer and organizer accounts. One cosmetic UX suggestion (Revenue='Free' when 0) filed under design_issues."
+}

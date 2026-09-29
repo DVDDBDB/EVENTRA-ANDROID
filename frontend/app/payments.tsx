@@ -1,29 +1,15 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { View, Text, FlatList, Pressable, RefreshControl } from "react-native";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Receipt, CalendarBlank, CreditCard } from "phosphor-react-native";
+import { ArrowLeft, Receipt, CalendarBlank, CreditCard, Gift } from "phosphor-react-native";
 import { api } from "@/src/api/client";
+import { Booking } from "@/src/types";
 import { formatDateTime, formatPrice } from "@/src/format";
 import { LoadingView, ErrorView, EmptyView } from "@/src/components/StateViews";
 import { makeStyles, fonts, colors } from "@/src/theme";
-
-type PaymentItem = {
-  id: string;
-  event_id: string;
-  event_title: string;
-  event_image: string;
-  amount: number;
-  fees: number;
-  quantity: number;
-  section: string;
-  currency: string;
-  status: string;
-  method: string;
-  purchased_at: string;
-};
 
 export default function Payments() {
   const styles = useStyles();
@@ -31,40 +17,49 @@ export default function Payments() {
   const router = useRouter();
 
   const query = useQuery({
-    queryKey: ["payment-history"],
-    queryFn: () => api.get<{ history: PaymentItem[]; total_spent: number; count: number }>("/payments/history"),
+    queryKey: ["bookings"],
+    queryFn: () => api.get<{ bookings: Booking[] }>("/bookings"),
   });
 
-  const history = query.data?.history ?? [];
-  const totalSpent = query.data?.total_spent ?? 0;
+  const bookings = query.data?.bookings ?? [];
+  const totalSpent = useMemo(() => bookings.reduce((s, b) => s + (b.total ?? 0), 0), [bookings]);
 
-  const renderItem = ({ item }: { item: PaymentItem }) => (
-    <Pressable
-      testID={`payment-${item.id}`}
-      style={styles.card}
-      onPress={() => router.push(`/event/${item.event_id}`)}
-    >
-      <Image source={{ uri: item.event_image }} style={styles.thumb} contentFit="cover" />
-      <View style={styles.info}>
-        <Text style={styles.title} numberOfLines={1}>{item.event_title}</Text>
-        <View style={styles.metaRow}>
-          <CalendarBlank size={12} color={colors.muted} weight="bold" />
-          <Text style={styles.meta} numberOfLines={1}>{formatDateTime(item.purchased_at)}</Text>
-        </View>
-        <View style={styles.badgeRow}>
-          <View style={styles.methodBadge}>
-            <CreditCard size={11} color={colors.brand} weight="fill" />
-            <Text style={styles.methodText}>{item.method}</Text>
+  const methodOf = (b: Booking) => {
+    if (b.payment_status === "free" || b.total === 0) return "Free";
+    if (b.razorpay_payment_id || b.payment_status === "paid") return "Razorpay";
+    return "Card";
+  };
+
+  const renderItem = ({ item }: { item: Booking }) => {
+    const isFree = item.payment_status === "free" || item.total === 0;
+    return (
+      <Pressable testID={`payment-${item.id}`} style={styles.card} onPress={() => router.push(`/confirmation/${item.id}`)}>
+        <Image source={{ uri: item.event_banner }} style={styles.thumb} contentFit="cover" />
+        <View style={styles.info}>
+          <Text style={styles.title} numberOfLines={1}>{item.event_title}</Text>
+          <View style={styles.metaRow}>
+            <CalendarBlank size={12} color={colors.muted} weight="bold" />
+            <Text style={styles.meta} numberOfLines={1}>{formatDateTime(item.created_at)}</Text>
           </View>
-          <Text style={styles.qtyText}>{item.quantity} ticket{item.quantity === 1 ? "" : "s"}</Text>
+          <View style={styles.badgeRow}>
+            <View style={styles.methodBadge}>
+              {isFree ? (
+                <Gift size={11} color={colors.brand} weight="fill" />
+              ) : (
+                <CreditCard size={11} color={colors.brand} weight="fill" />
+              )}
+              <Text style={styles.methodText}>{methodOf(item)}</Text>
+            </View>
+            <Text style={styles.qtyText}>{item.ticket_count} ticket{item.ticket_count === 1 ? "" : "s"}</Text>
+          </View>
         </View>
-      </View>
-      <View style={styles.amountCol}>
-        <Text style={styles.amount}>{formatPrice(item.amount, item.currency)}</Text>
-        <Text style={styles.paid}>Paid</Text>
-      </View>
-    </Pressable>
-  );
+        <View style={styles.amountCol}>
+          <Text style={styles.amount}>{isFree ? "Free" : formatPrice(item.total)}</Text>
+          <Text style={styles.paid}>{item.status === "confirmed" ? "Confirmed" : item.status}</Text>
+        </View>
+      </Pressable>
+    );
+  };
 
   return (
     <View style={styles.root}>
@@ -79,7 +74,7 @@ export default function Payments() {
         <LoadingView label="Loading payments" />
       ) : query.isError ? (
         <ErrorView onRetry={() => query.refetch()} />
-      ) : history.length === 0 ? (
+      ) : bookings.length === 0 ? (
         <EmptyView
           title="No payments yet"
           subtitle="Your ticket purchases will show up here with dates and amounts."
@@ -88,7 +83,7 @@ export default function Payments() {
         />
       ) : (
         <FlatList
-          data={history}
+          data={bookings}
           keyExtractor={(p) => p.id}
           renderItem={renderItem}
           ListHeaderComponent={
@@ -100,7 +95,7 @@ export default function Payments() {
                 <Text style={styles.summaryLabel}>Total spent</Text>
                 <Text style={styles.summaryValue}>{formatPrice(totalSpent)}</Text>
               </View>
-              <Text style={styles.summaryCount}>{history.length} order{history.length === 1 ? "" : "s"}</Text>
+              <Text style={styles.summaryCount}>{bookings.length} order{bookings.length === 1 ? "" : "s"}</Text>
             </View>
           }
           contentContainerStyle={{ padding: 20, paddingBottom: insets.bottom + 24, gap: 12 }}

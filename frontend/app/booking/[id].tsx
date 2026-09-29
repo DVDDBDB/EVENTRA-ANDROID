@@ -1,5 +1,5 @@
-import React, { useState, useMemo } from "react";
-import { View, Text, Pressable, TextInput, ActivityIndicator } from "react-native";
+import React, { useState, useMemo, useEffect } from "react";
+import { View, Text, Pressable, TextInput, ActivityIndicator, Modal, FlatList } from "react-native";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -13,102 +13,159 @@ import {
   Plus,
   Tag,
   Info,
-  CaretRight,
   ArrowRight,
+  Coins,
+  Check,
+  X,
 } from "phosphor-react-native";
 import { api, ApiError } from "@/src/api/client";
-import { vexaEventToItem } from "@/src/api/adapters";
-import { EventItem } from "@/src/types";
-import { formatDateTime, formatPrice } from "@/src/format";
+import { useAuth } from "@/src/context/AuthContext";
+import { BookingQuote, Booking } from "@/src/types";
+import { formatPrice } from "@/src/format";
 import { LoadingView, ErrorView } from "@/src/components/StateViews";
 import { useToast } from "@/src/components/Toast";
 import RazorpayCheckout from "@/src/components/RazorpayCheckout";
 import type { RazorpayOrder, RazorpayResult } from "@/src/components/RazorpayCheckout.types";
 import { makeStyles, fonts, colors } from "@/src/theme";
 
-export default function Booking() {
+type Category = {
+  id: string;
+  name: string;
+  type: string;
+  price: number;
+  quantity: number;
+  sold: number;
+  per_user_limit?: number;
+};
+type Occurrence = {
+  id: string;
+  label: string;
+  date: string;
+  time: string;
+  venue: string;
+  city: string;
+  is_free: boolean;
+  ticket_categories: Category[];
+};
+
+export default function BookingScreen() {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const toast = useToast();
   const queryClient = useQueryClient();
+  const { user } = useAuth();
   const { id } = useLocalSearchParams<{ id: string }>();
 
-  const [qty, setQty] = useState<{ general: number; vip: number }>({ general: 1, vip: 0 });
-  const [name, setName] = useState("");
-  const [mobile, setMobile] = useState("");
+  const [occIndex, setOccIndex] = useState(0);
+  const [occOpen, setOccOpen] = useState(false);
+  const [qty, setQty] = useState<Record<string, number>>({});
+  const [coupon, setCoupon] = useState("");
+  const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
+  const [useCredits, setUseCredits] = useState(false);
+  const [quote, setQuote] = useState<BookingQuote | null>(null);
   const [order, setOrder] = useState<RazorpayOrder | null>(null);
 
   const eventQuery = useQuery({
     queryKey: ["event", id],
-    queryFn: async () => {
-      const v = await api.get<any>(`/events/${id}`);
-      return { event: vexaEventToItem(v.event ?? v) };
-    },
+    queryFn: () => api.get<any>(`/events/${id}`),
   });
 
-  const event = eventQuery.data?.event;
+  const event = eventQuery.data;
+  const occurrences: Occurrence[] = event?.occurrences ?? [];
+  const occ = occurrences[occIndex];
+  const categories: Category[] = occ?.ticket_categories ?? [];
+  const currency = event?.currency ?? "INR";
+  const rewards = user?.rewards_balance ?? 0;
 
-  const types = useMemo(() => {
-    if (!event) return [];
-    return [
-      { key: "general" as const, name: "General entry", desc: "Access to main grounds", price: event.price },
-      { key: "vip" as const, name: "VIP entry", desc: "Premium viewing area with lounge access", price: Math.round(event.price * 2) || (event.price === 0 ? 0 : 0) },
-    ];
-  }, [event]);
+  const items = useMemo(
+    () =>
+      Object.entries(qty)
+        .filter(([, q]) => q > 0)
+        .map(([category_id, q]) => ({ category_id, qty: q })),
+    [qty]
+  );
+  const totalQty = items.reduce((s, i) => s + i.qty, 0);
+  const itemsKey = JSON.stringify(items);
 
-  const subtotal = types.reduce((s, t) => s + t.price * qty[t.key], 0);
-  const totalQty = qty.general + qty.vip;
-  const fees = subtotal > 0 ? 50 : 0;
-  const total = subtotal + fees;
+  // Live price quote from the server whenever selection / coupon / credits change.
+  useEffect(() => {
+    if (!occ || totalQty === 0) {
+      setQuote(null);
+      return;
+    }
+    let active = true;
+    api
+      .post<BookingQuote>("/bookings/quote", {
+        event_id: id,
+        occurrence_id: occ.id,
+        items,
+        coupon_code: appliedCoupon,
+        use_credits: useCredits,
+      })
+      .then((q) => {
+        if (active) setQuote(q);
+      })
+      .catch((e) => {
+        if (active) {
+          if (appliedCoupon) {
+            toast.show(e instanceof ApiError ? e.message : "Invalid coupon", "error");
+            setAppliedCoupon(null);
+          }
+          setQuote(null);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [id, occ, itemsKey, appliedCoupon, useCredits, totalQty]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const bookingPayload = () => ({
-    date: event?.date,
-    items: types.map((t) => ({ name: t.name, price: t.price, quantity: qty[t.key] })),
-    attendee_name: name,
-    attendee_mobile: mobile,
-  });
-
-  const onPaid = (data: { ticket?: { ticket_id?: string } }) => {
+  const goConfirm = (booking: Booking) => {
     queryClient.invalidateQueries({ queryKey: ["tickets"] });
-    queryClient.invalidateQueries({ queryKey: ["payment-history"] });
-    const ticketId = data?.ticket?.ticket_id;
-    if (ticketId) router.replace(`/confirmation/${ticketId}`);
-    else router.replace("/(tabs)/tickets");
+    queryClient.invalidateQueries({ queryKey: ["bookings"] });
+    router.replace(`/confirmation/${booking.id}`);
   };
 
-  // Free events: reserve instantly (no payment gateway).
-  const freeBook = useMutation({
-    mutationFn: () => api.post<{ ticket: { ticket_id: string } }>(`/events/${id}/book`, bookingPayload()),
-    onSuccess: onPaid,
+  const buildPayload = () => ({
+    event_id: id,
+    occurrence_id: occ.id,
+    items,
+    coupon_code: appliedCoupon,
+    use_credits: useCredits,
+    invite_token: null,
+  });
+
+  const book = useMutation({
+    mutationFn: (extra?: RazorpayResult) => api.post<Booking>("/bookings", { ...buildPayload(), ...(extra ?? {}) }),
+    onSuccess: goConfirm,
     onError: (e) => toast.show(e instanceof ApiError ? e.message : "Booking failed", "error"),
   });
 
-  // Paid events: create a Razorpay order, then open checkout.
-  const createOrder = useMutation({
+  const startPayment = useMutation({
     mutationFn: () =>
-      api.post<RazorpayOrder>(`/payments/razorpay/order?event_id=${id}`, bookingPayload()),
-    onSuccess: (o) => setOrder(o),
+      api.post<{ free: boolean; enabled: boolean } & RazorpayOrder>("/payments/order", buildPayload()),
+    onSuccess: (o) => {
+      if (o.free || !o.enabled) {
+        book.mutate(undefined);
+      } else {
+        setOrder({ order_id: o.order_id, amount: o.amount, currency: o.currency, key_id: o.key_id });
+      }
+    },
     onError: (e) => toast.show(e instanceof ApiError ? e.message : "Could not start payment", "error"),
   });
 
-  // Verify the payment signature server-side, then issue the ticket.
-  const verify = useMutation({
-    mutationFn: (r: RazorpayResult) => api.post<{ ticket: { ticket_id: string } }>(`/payments/razorpay/verify`, r),
-    onSuccess: onPaid,
-    onError: (e) => toast.show(e instanceof ApiError ? e.message : "Payment verification failed", "error"),
-  });
-
-  const paying = createOrder.isPending || verify.isPending || freeBook.isPending;
-
-  const canContinue = totalQty > 0 && name.trim().length > 1 && mobile.trim().length >= 6;
+  const paying = startPayment.isPending || book.isPending;
+  const total = quote?.total ?? 0;
 
   const onContinue = () => {
     if (totalQty === 0) return toast.show("Select at least one ticket", "error");
-    if (name.trim().length < 2) return toast.show("Please enter your name", "error");
-    if (mobile.trim().length < 6) return toast.show("Please enter a valid mobile number", "error");
-    if (total <= 0) freeBook.mutate();
-    else createOrder.mutate();
+    startPayment.mutate();
+  };
+
+  const applyCoupon = () => {
+    const code = coupon.trim().toUpperCase();
+    if (!code) return;
+    setAppliedCoupon(code);
   };
 
   if (eventQuery.isLoading) {
@@ -119,7 +176,7 @@ export default function Booking() {
       </View>
     );
   }
-  if (eventQuery.isError || !event) {
+  if (eventQuery.isError || !event || !occ) {
     return (
       <View style={styles.root}>
         <View style={{ paddingTop: insets.top }} />
@@ -128,9 +185,10 @@ export default function Booking() {
     );
   }
 
+  const banner = event.banner ?? (Array.isArray(event.images) ? event.images[0] : "");
+
   return (
     <View style={styles.root}>
-      {/* Header */}
       <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
         <Pressable testID="back-button" onPress={() => router.back()} style={styles.backBtn} hitSlop={8}>
           <ArrowLeft size={22} color={colors.onSurface} weight="bold" />
@@ -145,132 +203,152 @@ export default function Booking() {
       >
         {/* Event summary */}
         <View style={styles.summary}>
-          <Image source={{ uri: event.image_url }} style={styles.summaryImg} contentFit="cover" />
+          <Image source={{ uri: banner }} style={styles.summaryImg} contentFit="cover" />
           <View style={{ flex: 1 }}>
-            <Text style={styles.summaryTitle} numberOfLines={1}>
+            <Text style={styles.summaryTitle} numberOfLines={2}>
               {event.title}
             </Text>
-            <Text style={styles.summaryMeta}>{formatDateTime(event.date)}</Text>
             <Text style={styles.summaryMeta} numberOfLines={1}>
-              {event.venue}, {event.city}
+              {occ.venue}, {occ.city}
             </Text>
             <View style={styles.chipRow}>
               <View style={styles.catChip}>
-                <Text style={styles.catChipText}>{event.category}</Text>
+                <Text style={styles.catChipText}>{event.category ?? event.genre}</Text>
               </View>
-              {event.tags[0] ? (
-                <View style={styles.tagChip}>
-                  <Text style={styles.tagChipText}>{event.tags[0]}</Text>
-                </View>
-              ) : null}
             </View>
           </View>
         </View>
 
-        {/* Date */}
+        {/* Occurrence / date */}
         <Text style={styles.sectionLabel}>Select date</Text>
-        <View style={styles.dateBox}>
+        <Pressable
+          testID="date-select"
+          style={styles.dateBox}
+          onPress={() => occurrences.length > 1 && setOccOpen(true)}
+        >
           <CalendarBlank size={18} color={colors.onSurface} weight="bold" />
-          <Text style={styles.dateText}>{formatDateTime(event.date).split(" • ")[0]}</Text>
-          <CaretDown size={16} color={colors.muted} weight="bold" />
-        </View>
+          <Text style={styles.dateText}>
+            {occ.label || `${occ.date}${occ.time ? ` · ${occ.time}` : ""}`}
+          </Text>
+          {occurrences.length > 1 ? <CaretDown size={16} color={colors.muted} weight="bold" /> : null}
+        </Pressable>
 
-        {/* Tickets */}
+        {/* Ticket categories */}
         <Text style={styles.sectionLabel}>Tickets</Text>
         <View style={styles.ticketCard}>
-          {types.map((tt, idx) => (
-            <View key={tt.key} style={[styles.ticketRow, idx > 0 && styles.ticketRowBorder]}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.ticketName}>{tt.name}</Text>
-                <Text style={styles.ticketDesc}>{tt.desc}</Text>
+          {categories.map((c, idx) => {
+            const remaining = Math.max(0, (c.quantity ?? 0) - (c.sold ?? 0));
+            const soldOut = remaining <= 0;
+            const cur = qty[c.id] ?? 0;
+            const maxSel = Math.min(c.per_user_limit ?? 10, remaining || 10);
+            return (
+              <View key={c.id} style={[styles.ticketRow, idx > 0 && styles.ticketRowBorder]}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.ticketName}>{c.name}</Text>
+                  <Text style={styles.ticketDesc}>
+                    {c.type}
+                    {soldOut ? " · Sold out" : remaining <= 15 ? ` · ${remaining} left` : ""}
+                  </Text>
+                </View>
+                <Text style={styles.ticketPrice}>{formatPrice(c.price, currency)}</Text>
+                <View style={styles.stepper}>
+                  <Pressable
+                    testID={`minus-${c.id}`}
+                    style={styles.stepMinus}
+                    onPress={() => setQty((q) => ({ ...q, [c.id]: Math.max(0, (q[c.id] ?? 0) - 1) }))}
+                  >
+                    <Minus size={16} color={colors.onSurface} weight="bold" />
+                  </Pressable>
+                  <Text style={styles.stepQty} testID={`qty-${c.id}`}>
+                    {cur}
+                  </Text>
+                  <Pressable
+                    testID={`plus-${c.id}`}
+                    style={[styles.stepPlus, (soldOut || cur >= maxSel) && styles.stepDisabled]}
+                    disabled={soldOut || cur >= maxSel}
+                    onPress={() => setQty((q) => ({ ...q, [c.id]: Math.min(maxSel, (q[c.id] ?? 0) + 1) }))}
+                  >
+                    <Plus size={16} color={colors.onBrand} weight="bold" />
+                  </Pressable>
+                </View>
               </View>
-              <Text style={styles.ticketPrice}>{formatPrice(tt.price, event.currency)}</Text>
-              <View style={styles.stepper}>
-                <Pressable
-                  testID={`minus-${tt.key}`}
-                  style={styles.stepMinus}
-                  onPress={() => setQty((q) => ({ ...q, [tt.key]: Math.max(0, q[tt.key] - 1) }))}
-                >
-                  <Minus size={16} color={colors.onSurface} weight="bold" />
-                </Pressable>
-                <Text style={styles.stepQty} testID={`qty-${tt.key}`}>
-                  {qty[tt.key]}
-                </Text>
-                <Pressable
-                  testID={`plus-${tt.key}`}
-                  style={styles.stepPlus}
-                  onPress={() => setQty((q) => ({ ...q, [tt.key]: Math.min(10, q[tt.key] + 1) }))}
-                >
-                  <Plus size={16} color={colors.onBrand} weight="bold" />
-                </Pressable>
-              </View>
-            </View>
-          ))}
+            );
+          })}
         </View>
 
         {/* Coupon */}
-        <Pressable
-          testID="apply-coupon"
-          style={styles.couponRow}
-          onPress={() => toast.show("No active coupons right now", "info")}
-        >
-          <Tag size={18} color={colors.onSurface} weight="bold" />
-          <Text style={styles.couponText}>Apply coupon</Text>
-          <CaretRight size={18} color={colors.muted} weight="bold" />
-        </Pressable>
+        <Text style={styles.sectionLabel}>Coupon</Text>
+        <View style={styles.couponRow}>
+          <Tag size={18} color={colors.brand} weight="bold" />
+          <TextInput
+            testID="coupon-input"
+            value={coupon}
+            onChangeText={setCoupon}
+            placeholder="Enter coupon code"
+            placeholderTextColor={colors.muted}
+            style={styles.couponInput}
+            autoCapitalize="characters"
+          />
+          {appliedCoupon ? (
+            <Pressable
+              testID="remove-coupon"
+              onPress={() => {
+                setAppliedCoupon(null);
+                setCoupon("");
+              }}
+              hitSlop={8}
+            >
+              <X size={18} color={colors.muted} weight="bold" />
+            </Pressable>
+          ) : (
+            <Pressable testID="apply-coupon" onPress={applyCoupon} hitSlop={8}>
+              <Text style={styles.applyText}>Apply</Text>
+            </Pressable>
+          )}
+        </View>
+        {appliedCoupon && quote && quote.discount > 0 ? (
+          <Text style={styles.couponOk}>“{appliedCoupon}” applied — you save {formatPrice(quote.discount, currency)}</Text>
+        ) : null}
+
+        {/* Reward points */}
+        {rewards > 0 ? (
+          <Pressable testID="use-credits" style={styles.creditRow} onPress={() => setUseCredits((v) => !v)}>
+            <Coins size={18} color={colors.accent} weight="fill" />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.creditTitle}>Use reward points</Text>
+              <Text style={styles.creditSub}>{rewards} points available</Text>
+            </View>
+            <View style={[styles.check, useCredits && styles.checkOn]}>
+              {useCredits ? <Check size={14} color={colors.onBrand} weight="bold" /> : null}
+            </View>
+          </Pressable>
+        ) : null}
 
         {/* Price details */}
         <Text style={styles.sectionLabel}>Price details</Text>
         <View style={styles.priceBlock}>
-          <View style={styles.priceRow}>
-            <Text style={styles.priceRowLabel}>Tickets ({totalQty})</Text>
-            <Text style={styles.priceRowValue}>{formatPrice(subtotal, event.currency)}</Text>
-          </View>
+          <Row label={`Subtotal (${totalQty})`} value={formatPrice(quote?.subtotal ?? 0, currency)} styles={styles} />
+          {quote && quote.discount > 0 ? (
+            <Row label="Discount" value={`- ${formatPrice(quote.discount, currency)}`} styles={styles} accent />
+          ) : null}
           <View style={styles.priceRow}>
             <View style={styles.feeLabel}>
-              <Text style={styles.priceRowLabel}>Fees & taxes</Text>
+              <Text style={styles.priceRowLabel}>Convenience fee</Text>
               <Info size={14} color={colors.muted} weight="bold" />
             </View>
-            <Text style={styles.priceRowValue}>{formatPrice(fees, event.currency)}</Text>
+            <Text style={styles.priceRowValue}>{formatPrice(quote?.convenience_fee ?? 0, currency)}</Text>
           </View>
+          <Row label="GST" value={formatPrice(quote?.gst ?? 0, currency)} styles={styles} />
+          {quote && quote.credits_amount > 0 ? (
+            <Row label="Reward points" value={`- ${formatPrice(quote.credits_amount, currency)}`} styles={styles} accent />
+          ) : null}
           <View style={styles.totalRow}>
             <Text style={styles.totalLabel}>Total</Text>
-            <Text style={styles.totalValue}>{formatPrice(total, event.currency)}</Text>
+            <Text style={styles.totalValue}>{formatPrice(total, currency)}</Text>
           </View>
-        </View>
-
-        {/* Attendee */}
-        <Text style={styles.sectionLabel}>Attendee details</Text>
-        <View style={styles.attendeeRow}>
-          <View style={styles.inputCol}>
-            <Text style={styles.inputLabel}>Full name</Text>
-            <TextInput
-              testID="input-name"
-              value={name}
-              onChangeText={setName}
-              placeholder="e.g. Rohan Mehta"
-              placeholderTextColor={colors.muted}
-              style={styles.input}
-              autoCapitalize="words"
-            />
-          </View>
-        </View>
-        <View style={styles.inputCol}>
-          <Text style={styles.inputLabel}>Mobile number</Text>
-          <View style={styles.mobileRow}>
-            <View style={styles.prefix}>
-              <Text style={styles.prefixText}>+91</Text>
-            </View>
-            <TextInput
-              testID="input-mobile"
-              value={mobile}
-              onChangeText={setMobile}
-              placeholder="e.g. 98765 43210"
-              placeholderTextColor={colors.muted}
-              style={[styles.input, styles.mobileInput]}
-              keyboardType="phone-pad"
-            />
-          </View>
+          {quote && quote.earn_points > 0 ? (
+            <Text style={styles.earnText}>You’ll earn {quote.earn_points} reward points on this booking.</Text>
+          ) : null}
         </View>
       </KeyboardAwareScrollView>
 
@@ -278,15 +356,17 @@ export default function Booking() {
         <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
           <Pressable
             testID="continue-payment"
-            style={[styles.continueBtn, !canContinue && styles.continueDisabled]}
+            style={[styles.continueBtn, totalQty === 0 && styles.continueDisabled]}
             onPress={onContinue}
-            disabled={paying}
+            disabled={paying || totalQty === 0}
           >
             {paying ? (
               <ActivityIndicator color={colors.onBrand} />
             ) : (
               <>
-                <Text style={styles.continueText}>Continue to payment · {formatPrice(total, event.currency)}</Text>
+                <Text style={styles.continueText}>
+                  {total > 0 ? `Continue to payment · ${formatPrice(total, currency)}` : "Confirm booking"}
+                </Text>
                 <ArrowRight size={18} color={colors.onBrand} weight="bold" />
               </>
             )}
@@ -294,17 +374,61 @@ export default function Booking() {
         </View>
       </KeyboardStickyView>
 
+      {/* Occurrence picker */}
+      <Modal visible={occOpen} transparent animationType="slide" onRequestClose={() => setOccOpen(false)}>
+        <Pressable style={styles.sheetBackdrop} onPress={() => setOccOpen(false)} />
+        <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
+          <View style={styles.sheetHead}>
+            <Text style={styles.sheetTitle}>Select date</Text>
+            <Pressable onPress={() => setOccOpen(false)} hitSlop={8}>
+              <X size={22} color={colors.onSurface} weight="bold" />
+            </Pressable>
+          </View>
+          <FlatList
+            data={occurrences}
+            keyExtractor={(o) => o.id}
+            renderItem={({ item, index }) => {
+              const active = index === occIndex;
+              return (
+                <Pressable
+                  style={styles.occRow}
+                  onPress={() => {
+                    setOccIndex(index);
+                    setQty({});
+                    setOccOpen(false);
+                  }}
+                >
+                  <Text style={[styles.occText, active && styles.occTextActive]}>
+                    {item.label || `${item.date}${item.time ? ` · ${item.time}` : ""}`}
+                  </Text>
+                  {active && <Check size={18} color={colors.brand} weight="bold" />}
+                </Pressable>
+              );
+            }}
+          />
+        </View>
+      </Modal>
+
       <RazorpayCheckout
         order={order}
         eventName={event.title}
-        name={name}
-        contact={mobile}
+        name={user?.name}
+        contact={user?.mobile ?? undefined}
         onSuccess={(r) => {
           setOrder(null);
-          verify.mutate(r);
+          book.mutate(r);
         }}
         onClose={() => setOrder(null)}
       />
+    </View>
+  );
+}
+
+function Row({ label, value, styles, accent }: { label: string; value: string; styles: any; accent?: boolean }) {
+  return (
+    <View style={styles.priceRow}>
+      <Text style={styles.priceRowLabel}>{label}</Text>
+      <Text style={[styles.priceRowValue, accent && { color: colors.success }]}>{value}</Text>
     </View>
   );
 }
@@ -321,8 +445,6 @@ const useStyles = makeStyles((t) => ({
   chipRow: { flexDirection: "row", gap: 8, marginTop: 6 },
   catChip: { backgroundColor: t.colors.brandSoft, borderRadius: t.radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
   catChipText: { fontFamily: fonts.bodyBold, fontSize: 11, color: t.colors.brand },
-  tagChip: { backgroundColor: t.colors.surfaceSecondary, borderRadius: t.radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
-  tagChipText: { fontFamily: fonts.bodyMedium, fontSize: 11, color: t.colors.mutedStrong },
   sectionLabel: { fontFamily: fonts.headingSemibold, fontSize: 16, color: t.colors.onSurface, marginBottom: 10, marginTop: 8 },
   dateBox: { flexDirection: "row", alignItems: "center", gap: 12, borderWidth: 1, borderColor: t.colors.border, borderRadius: t.radius.md, paddingHorizontal: 14, height: 52, backgroundColor: t.colors.surface, marginBottom: 8 },
   dateText: { flex: 1, fontFamily: fonts.bodyMedium, fontSize: 15, color: t.colors.onSurface },
@@ -335,9 +457,17 @@ const useStyles = makeStyles((t) => ({
   stepper: { flexDirection: "row", alignItems: "center", gap: 12 },
   stepMinus: { width: 30, height: 30, borderRadius: 15, backgroundColor: t.colors.surfaceSecondary, alignItems: "center", justifyContent: "center" },
   stepPlus: { width: 30, height: 30, borderRadius: 15, backgroundColor: t.colors.brandPrimary, alignItems: "center", justifyContent: "center" },
+  stepDisabled: { opacity: 0.35 },
   stepQty: { fontFamily: fonts.bodyBold, fontSize: 16, color: t.colors.onSurface, minWidth: 18, textAlign: "center" },
-  couponRow: { flexDirection: "row", alignItems: "center", gap: 12, borderWidth: 1, borderColor: t.colors.border, borderRadius: t.radius.md, paddingHorizontal: 14, height: 52, backgroundColor: t.colors.surface, marginBottom: 8 },
-  couponText: { flex: 1, fontFamily: fonts.bodyBold, fontSize: 14, color: t.colors.onSurface },
+  couponRow: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderColor: t.colors.border, borderRadius: t.radius.md, paddingHorizontal: 14, height: 52, backgroundColor: t.colors.surface },
+  couponInput: { flex: 1, fontFamily: fonts.bodyMedium, fontSize: 15, color: t.colors.onSurface },
+  applyText: { fontFamily: fonts.bodyBold, fontSize: 14, color: t.colors.brand },
+  couponOk: { fontFamily: fonts.bodyMedium, fontSize: 12, color: t.colors.success, marginTop: 8 },
+  creditRow: { flexDirection: "row", alignItems: "center", gap: 12, borderWidth: 1, borderColor: t.colors.border, borderRadius: t.radius.md, paddingHorizontal: 14, height: 60, backgroundColor: t.colors.surface, marginTop: 16 },
+  creditTitle: { fontFamily: fonts.bodyBold, fontSize: 14, color: t.colors.onSurface },
+  creditSub: { fontFamily: fonts.bodyMedium, fontSize: 12, color: t.colors.muted, marginTop: 2 },
+  check: { width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: t.colors.border, alignItems: "center", justifyContent: "center" },
+  checkOn: { backgroundColor: t.colors.brandPrimary, borderColor: t.colors.brandPrimary },
   priceBlock: { gap: 10, marginBottom: 8 },
   priceRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   feeLabel: { flexDirection: "row", alignItems: "center", gap: 6 },
@@ -346,16 +476,16 @@ const useStyles = makeStyles((t) => ({
   totalRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderTopWidth: 1, borderTopColor: t.colors.divider, paddingTop: 12, marginTop: 2 },
   totalLabel: { fontFamily: fonts.headingBold, fontSize: 18, color: t.colors.onSurface },
   totalValue: { fontFamily: fonts.headingBold, fontSize: 20, color: t.colors.onSurface },
-  attendeeRow: { flexDirection: "row", gap: 12 },
-  inputCol: { flex: 1, marginBottom: 14 },
-  inputLabel: { fontFamily: fonts.bodyMedium, fontSize: 13, color: t.colors.muted, marginBottom: 7 },
-  input: { height: 50, borderWidth: 1, borderColor: t.colors.border, borderRadius: t.radius.md, paddingHorizontal: 14, fontFamily: fonts.bodyMedium, fontSize: 15, color: t.colors.onSurface, backgroundColor: t.colors.surface },
-  mobileRow: { flexDirection: "row", gap: 8 },
-  prefix: { height: 50, paddingHorizontal: 14, borderWidth: 1, borderColor: t.colors.border, borderRadius: t.radius.md, backgroundColor: t.colors.surfaceSecondary, alignItems: "center", justifyContent: "center" },
-  prefixText: { fontFamily: fonts.bodyBold, fontSize: 15, color: t.colors.onSurface },
-  mobileInput: { flex: 1 },
+  earnText: { fontFamily: fonts.bodyMedium, fontSize: 12, color: t.colors.accent, marginTop: 4 },
   footer: { paddingHorizontal: 20, paddingTop: 12, backgroundColor: t.colors.surface, borderTopWidth: 1, borderTopColor: t.colors.border },
   continueBtn: { flexDirection: "row", gap: 8, height: 54, backgroundColor: t.colors.brandPrimary, borderRadius: t.radius.pill, alignItems: "center", justifyContent: "center" },
   continueDisabled: { opacity: 0.5 },
   continueText: { fontFamily: fonts.bodyBold, fontSize: 16, color: t.colors.onBrand },
+  sheetBackdrop: { flex: 1, backgroundColor: "rgba(23,19,52,0.4)" },
+  sheet: { backgroundColor: t.colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingTop: 16, maxHeight: "70%" },
+  sheetHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 },
+  sheetTitle: { fontFamily: fonts.headingBold, fontSize: 18, color: t.colors.onSurface },
+  occRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 15, borderBottomWidth: 1, borderBottomColor: t.colors.divider },
+  occText: { fontFamily: fonts.bodyMedium, fontSize: 15, color: t.colors.onSurface },
+  occTextActive: { fontFamily: fonts.bodyBold, color: t.colors.brand },
 }));

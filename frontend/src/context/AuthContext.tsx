@@ -1,10 +1,8 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
 import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
-import { Platform } from "react-native";
 import {
   api,
-  uploadFile,
   persistToken,
   clearToken,
   loadStoredToken,
@@ -18,11 +16,13 @@ export type AppUser = {
   user_id: string;
   email: string;
   name: string;
+  first_name?: string | null;
+  last_name?: string | null;
   picture?: string | null;
   mobile?: string | null;
   city?: string | null;
   role?: "customer" | "organizer" | "admin" | string | null;
-  wallet_balance?: number;
+  rewards_balance?: number;
   interests: string[];
   auth_provider: string;
 };
@@ -37,9 +37,7 @@ type AuthContextType = {
   loginGoogle: () => Promise<void>;
   loginGoogleIdToken: (idToken: string, role?: string | null) => Promise<void>;
   logout: () => Promise<void>;
-  updateInterests: (interests: string[]) => Promise<void>;
-  updateProfile: (fields: { name?: string; city?: string }) => Promise<void>;
-  uploadAvatar: (file: { uri: string; name: string; type: string }) => Promise<void>;
+  updateProfile: (fields: { name?: string }) => Promise<void>;
   refreshUser: () => Promise<void>;
 };
 
@@ -60,12 +58,14 @@ function mapUser(raw: any): AppUser {
   return {
     user_id: u.id ?? u.user_id ?? "",
     email: u.email ?? "",
-    name: u.name ?? u.full_name ?? "",
-    picture: u.avatar ?? u.photo ?? u.picture ?? null,
+    name: u.name ?? u.full_name ?? [u.first_name, u.last_name].filter(Boolean).join(" "),
+    first_name: u.first_name ?? null,
+    last_name: u.last_name ?? null,
+    picture: u.avatar ?? u.photo ?? u.picture ?? u.profile_picture ?? null,
     mobile: u.mobile ?? u.phone ?? null,
     city: u.city ?? null,
     role: u.role ?? "customer",
-    wallet_balance: u.wallet_balance ?? u.wallet ?? undefined,
+    rewards_balance: u.rewards_balance ?? u.rewards ?? 0,
     interests: u.interests ?? [],
     auth_provider: u.auth_provider ?? "email",
   };
@@ -162,19 +162,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
   };
 
-  const updateInterests = async (interests: string[]) => {
-    const res = await api.post<{ user: AppUser }>("/auth/interests", { interests });
-    setUser(res.user);
-  };
-
-  const updateProfile = async (fields: { name?: string; city?: string }) => {
-    const res = await api.post<{ user: AppUser }>("/auth/profile", fields);
-    setUser(res.user);
-  };
-
-  const uploadAvatar = async (file: { uri: string; name: string; type: string }) => {
-    const res = await uploadFile<{ user: AppUser }>("/auth/avatar", file, Platform.OS === "web");
-    setUser(res.user);
+  const updateProfile = async (fields: { name?: string }) => {
+    const body: Record<string, string> = {};
+    if (fields.name != null) {
+      const parts = fields.name.trim().split(/\s+/);
+      body.first_name = parts[0] ?? "";
+      body.last_name = parts.slice(1).join(" ");
+    }
+    const res = await api.put<any>("/account/profile", body);
+    setUser(mapUser(res));
   };
 
   const refreshUser = async () => {
@@ -196,9 +192,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loginGoogle,
         loginGoogleIdToken,
         logout,
-        updateInterests,
         updateProfile,
-        uploadAvatar,
         refreshUser,
       }}
     >

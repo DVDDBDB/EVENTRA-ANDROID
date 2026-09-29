@@ -3,7 +3,7 @@ export type RazorpayOrder = {
   amount: number;
   currency: string;
   key_id: string;
-  total: number;
+  total?: number;
 };
 
 export type RazorpayResult = {

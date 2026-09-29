@@ -4,14 +4,13 @@ import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
-import QRCode from "react-native-qrcode-svg";
 import { captureRef } from "react-native-view-shot";
 import * as Sharing from "expo-sharing";
 import { CheckCircle, CalendarBlank, MapPin, Ticket as TicketIco, House, DownloadSimple } from "phosphor-react-native";
 import { api } from "@/src/api/client";
 import { useToast } from "@/src/components/Toast";
-import { TicketItem } from "@/src/types";
-import { formatDateTime, formatPrice } from "@/src/format";
+import { Booking } from "@/src/types";
+import { formatPrice } from "@/src/format";
 import { LoadingView, ErrorView } from "@/src/components/StateViews";
 import { makeStyles, fonts, colors } from "@/src/theme";
 
@@ -26,13 +25,14 @@ export default function Confirmation() {
   const [saving, setSaving] = useState(false);
 
   const query = useQuery({
-    queryKey: ["ticket", id],
-    queryFn: () => api.get<{ ticket: TicketItem }>(`/tickets/${id}`),
+    queryKey: ["booking", id],
+    queryFn: () => api.get<Booking>(`/bookings/${id}`),
   });
-  const ticket = query.data?.ticket;
+  const booking = query.data;
+  const ticket = booking?.tickets?.[0];
 
   const saveTicket = async () => {
-    if (!ticket) return;
+    if (!booking) return;
     setSaving(true);
     try {
       const uri = await captureRef(cardRef, {
@@ -43,7 +43,7 @@ export default function Confirmation() {
       if (Platform.OS === "web") {
         const a = document.createElement("a");
         a.href = uri;
-        a.download = `EventVexa-${ticket.ticket_id}.png`;
+        a.download = `EventVexa-${booking.id}.png`;
         document.body.appendChild(a);
         a.click();
         a.remove();
@@ -61,10 +61,10 @@ export default function Confirmation() {
   };
 
   useEffect(() => {
-    if (ticket) {
+    if (booking) {
       Animated.spring(scale, { toValue: 1, useNativeDriver: true, friction: 5, tension: 80 }).start();
     }
-  }, [ticket, scale]);
+  }, [booking, scale]);
 
   if (query.isLoading) {
     return (
@@ -74,7 +74,7 @@ export default function Confirmation() {
       </View>
     );
   }
-  if (query.isError || !ticket) {
+  if (query.isError || !booking) {
     return (
       <View style={styles.root}>
         <View style={{ paddingTop: insets.top }} />
@@ -82,6 +82,8 @@ export default function Confirmation() {
       </View>
     );
   }
+
+  const isFree = booking.payment_status === "free" || booking.total === 0;
 
   return (
     <View style={styles.root}>
@@ -93,19 +95,24 @@ export default function Confirmation() {
           <CheckCircle size={72} color={colors.success} weight="fill" />
         </Animated.View>
         <Text style={styles.title}>Booking confirmed!</Text>
-        <Text style={styles.subtitle}>Your ticket is ready. Show the QR code at entry.</Text>
+        <Text style={styles.subtitle}>
+          Your {booking.ticket_count} ticket{booking.ticket_count === 1 ? "" : "s"} {booking.ticket_count === 1 ? "is" : "are"} ready. Show the QR code at entry.
+        </Text>
 
         <View ref={cardRef} collapsable={false} style={styles.ticketCard}>
-          <Image source={{ uri: ticket.event_image }} style={styles.hero} contentFit="cover" />
+          <Image source={{ uri: booking.event_banner }} style={styles.hero} contentFit="cover" />
           <View style={styles.body}>
-            <Text style={styles.eventTitle} numberOfLines={2}>{ticket.event_title}</Text>
+            <Text style={styles.eventTitle} numberOfLines={2}>{booking.event_title}</Text>
             <View style={styles.metaRow}>
               <CalendarBlank size={14} color={colors.muted} weight="bold" />
-              <Text style={styles.meta}>{formatDateTime(ticket.event_date)}</Text>
+              <Text style={styles.meta}>
+                {booking.show_date}
+                {booking.show_time ? ` · ${booking.show_time}` : ""}
+              </Text>
             </View>
             <View style={styles.metaRow}>
               <MapPin size={14} color={colors.muted} weight="bold" />
-              <Text style={styles.meta} numberOfLines={1}>{ticket.event_venue}, {ticket.event_city}</Text>
+              <Text style={styles.meta} numberOfLines={1}>{booking.venue}, {booking.city}</Text>
             </View>
 
             <View style={styles.perforation}>
@@ -116,23 +123,27 @@ export default function Confirmation() {
               <View style={styles.notchRight} />
             </View>
 
-            <View style={styles.qrWrap}>
-              <QRCode value={ticket.qr_data} size={150} color={colors.onSurface} backgroundColor={colors.surface} />
-            </View>
-            <Text style={styles.ticketId}>{ticket.ticket_id.toUpperCase()}</Text>
+            {ticket ? (
+              <>
+                <View style={styles.qrWrap}>
+                  <Image source={{ uri: ticket.qr }} style={styles.qr} contentFit="contain" />
+                </View>
+                <Text style={styles.ticketId}>{ticket.code}</Text>
+              </>
+            ) : null}
 
             <View style={styles.detailRow}>
               <View style={styles.detailItem}>
                 <Text style={styles.detailLabel}>TICKETS</Text>
-                <Text style={styles.detailValue}>{ticket.section}</Text>
+                <Text style={styles.detailValue}>{booking.ticket_count}</Text>
               </View>
               <View style={styles.detailItem}>
-                <Text style={styles.detailLabel}>QTY</Text>
-                <Text style={styles.detailValue}>{ticket.quantity}</Text>
+                <Text style={styles.detailLabel}>CATEGORY</Text>
+                <Text style={styles.detailValue} numberOfLines={1}>{booking.line_items?.[0]?.name ?? "—"}</Text>
               </View>
               <View style={[styles.detailItem, { alignItems: "flex-end" }]}>
-                <Text style={styles.detailLabel}>PAID</Text>
-                <Text style={styles.detailValue}>{formatPrice(ticket.price_paid, ticket.currency)}</Text>
+                <Text style={styles.detailLabel}>{isFree ? "ENTRY" : "PAID"}</Text>
+                <Text style={styles.detailValue}>{isFree ? "Free" : formatPrice(booking.total)}</Text>
               </View>
             </View>
           </View>
@@ -180,7 +191,8 @@ const useStyles = makeStyles((t) => ({
   notchRight: { width: 24, height: 24, borderRadius: 12, backgroundColor: t.colors.background, marginRight: -30 },
   dashRow: { flex: 1, flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 4 },
   dash: { width: 6, height: 1.5, backgroundColor: t.colors.borderStrong },
-  qrWrap: { alignSelf: "center", padding: 14, borderRadius: t.radius.md, borderWidth: 1, borderColor: t.colors.border, backgroundColor: t.colors.surface },
+  qrWrap: { alignSelf: "center", padding: 14, borderRadius: t.radius.md, borderWidth: 1, borderColor: t.colors.border, backgroundColor: "#FFFFFF" },
+  qr: { width: 150, height: 150 },
   ticketId: { fontFamily: fonts.bodyMedium, fontSize: 11, letterSpacing: 1, color: t.colors.muted, textAlign: "center", marginTop: 10 },
   detailRow: { flexDirection: "row", justifyContent: "space-between", marginTop: 18, borderTopWidth: 1, borderTopColor: t.colors.divider, paddingTop: 16 },
   detailItem: { gap: 4, flex: 1 },

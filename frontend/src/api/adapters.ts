@@ -6,7 +6,7 @@ export function vexaEventToItem(v: any): EventItem {
     event_id: v.id ?? v.event_id ?? "",
     title: v.title ?? "",
     category: v.category ?? v.genre ?? "",
-    description: v.description ?? v.promo_copy ?? "",
+    description: v.description ?? v.summary ?? v.promo_copy ?? "",
     venue: v.venue ?? "",
     city: v.city ?? (Array.isArray(v.cities) ? v.cities[0] : "") ?? "",
     date: (Array.isArray(v.dates) ? v.dates[0] : v.date) ?? "",
@@ -20,4 +20,22 @@ export function vexaEventToItem(v: any): EventItem {
     rating: v.rating ?? v.rating_avg ?? 0,
     rating_count: v.rating_count ?? 0,
   };
+}
+
+// /genres → list of category names for chips.
+export function genresToCategories(genres: any): string[] {
+  if (!Array.isArray(genres)) return [];
+  return genres
+    .filter((g) => g && g.enabled !== false)
+    .map((g) => (typeof g === "string" ? g : g.name))
+    .filter(Boolean);
+}
+
+// /cities → list of city names.
+export function citiesToNames(cities: any): string[] {
+  if (!Array.isArray(cities)) return [];
+  return cities
+    .filter((c) => c && c.enabled !== false)
+    .map((c) => (typeof c === "string" ? c : c.name))
+    .filter(Boolean);
 }

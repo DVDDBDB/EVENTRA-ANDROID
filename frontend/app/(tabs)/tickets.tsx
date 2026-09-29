@@ -4,11 +4,9 @@ import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
-import QRCode from "react-native-qrcode-svg";
 import { CalendarBlank, MapPin, CheckCircle } from "phosphor-react-native";
 import { api } from "@/src/api/client";
 import { TicketItem } from "@/src/types";
-import { formatEventDate } from "@/src/format";
 import { LoadingView, ErrorView, EmptyView } from "@/src/components/StateViews";
 import { makeStyles, fonts, colors } from "@/src/theme";
 
@@ -24,63 +22,66 @@ export default function Tickets() {
 
   const tickets = ticketsQuery.data?.tickets ?? [];
 
-  const renderItem = ({ item }: { item: TicketItem }) => (
-    <View style={styles.ticket} testID={`ticket-${item.ticket_id}`}>
-      <View style={styles.top}>
-        <Image source={{ uri: item.event_image }} style={styles.thumb} contentFit="cover" />
-        <View style={styles.topInfo}>
-          <View style={styles.statusRow}>
-            <CheckCircle size={14} color={colors.success} weight="fill" />
-            <Text style={styles.status}>Confirmed</Text>
-          </View>
-          <Text style={styles.title} numberOfLines={2}>
-            {item.event_title}
-          </Text>
-          <View style={styles.metaRow}>
-            <CalendarBlank size={13} color={colors.muted} weight="bold" />
-            <Text style={styles.meta}>{formatEventDate(item.event_date)}</Text>
-          </View>
-          <View style={styles.metaRow}>
-            <MapPin size={13} color={colors.muted} weight="bold" />
-            <Text style={styles.meta} numberOfLines={1}>
-              {item.event_venue} · {item.event_city}
+  const renderItem = ({ item }: { item: TicketItem }) => {
+    const valid = item.status === "valid" && !item.checked_in;
+    return (
+      <View style={styles.ticket} testID={`ticket-${item.id}`}>
+        <View style={styles.top}>
+          <View style={styles.topInfo}>
+            <View style={styles.statusRow}>
+              <CheckCircle size={14} color={valid ? colors.success : colors.muted} weight="fill" />
+              <Text style={[styles.status, !valid && { color: colors.muted }]}>
+                {item.checked_in ? "Checked in" : item.status === "valid" ? "Valid" : item.status}
+              </Text>
+            </View>
+            <Text style={styles.title} numberOfLines={2}>
+              {item.event_title}
             </Text>
+            <View style={styles.metaRow}>
+              <CalendarBlank size={13} color={colors.muted} weight="bold" />
+              <Text style={styles.meta}>
+                {item.show_date}
+                {item.show_time ? ` · ${item.show_time}` : ""}
+              </Text>
+            </View>
+            <View style={styles.metaRow}>
+              <MapPin size={13} color={colors.muted} weight="bold" />
+              <Text style={styles.meta} numberOfLines={1}>
+                {item.venue} · {item.city}
+              </Text>
+            </View>
           </View>
         </View>
-      </View>
 
-      <View style={styles.perforation}>
-        <View style={styles.notchLeft} />
-        <View style={styles.dashRow}>
-          {Array.from({ length: 22 }).map((_, i) => (
-            <View key={i} style={styles.dash} />
-          ))}
+        <View style={styles.perforation}>
+          <View style={styles.notchLeft} />
+          <View style={styles.dashRow}>
+            {Array.from({ length: 22 }).map((_, i) => (
+              <View key={i} style={styles.dash} />
+            ))}
+          </View>
+          <View style={styles.notchRight} />
         </View>
-        <View style={styles.notchRight} />
-      </View>
 
-      <View style={styles.bottom}>
-        <View style={styles.seatBlock}>
-          <View style={styles.seatItem}>
-            <Text style={styles.seatLabel}>SECTION</Text>
-            <Text style={styles.seatValue}>{item.section}</Text>
+        <View style={styles.bottom}>
+          <View style={styles.seatBlock}>
+            <View style={styles.seatItem}>
+              <Text style={styles.seatLabel}>CATEGORY</Text>
+              <Text style={styles.seatValue}>{item.category}</Text>
+            </View>
+            <View style={styles.seatItem}>
+              <Text style={styles.seatLabel}>HOLDER</Text>
+              <Text style={styles.seatValueSm}>{item.holder_name}</Text>
+            </View>
           </View>
-          <View style={styles.seatItem}>
-            <Text style={styles.seatLabel}>SEAT</Text>
-            <Text style={styles.seatValue}>{item.seat}</Text>
-          </View>
-          <View style={styles.seatItem}>
-            <Text style={styles.seatLabel}>QTY</Text>
-            <Text style={styles.seatValue}>{item.quantity}</Text>
+          <View style={styles.qrBox}>
+            <Image source={{ uri: item.qr }} style={styles.qr} contentFit="contain" />
           </View>
         </View>
-        <View style={styles.qrBox}>
-          <QRCode value={item.qr_data} size={88} color={colors.onSurface} backgroundColor={colors.surface} />
-        </View>
+        <Text style={styles.idText}>{item.code}</Text>
       </View>
-      <Text style={styles.idText}>{item.ticket_id.toUpperCase()}</Text>
-    </View>
-  );
+    );
+  };
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
@@ -105,7 +106,7 @@ export default function Tickets() {
       ) : (
         <FlatList
           data={tickets}
-          keyExtractor={(t) => t.ticket_id}
+          keyExtractor={(t) => t.id}
           renderItem={renderItem}
           contentContainerStyle={{ padding: 20, paddingBottom: insets.bottom + 24, gap: 20 }}
           showsVerticalScrollIndicator={false}
@@ -129,7 +130,6 @@ const useStyles = makeStyles((t) => ({
   headerSub: { fontFamily: fonts.bodyMedium, fontSize: 13, color: t.colors.muted, marginTop: 2 },
   ticket: { borderRadius: t.radius.xl, borderWidth: 1, borderColor: t.colors.border, backgroundColor: t.colors.surface, overflow: "hidden" },
   top: { flexDirection: "row", padding: 16, gap: 14 },
-  thumb: { width: 84, height: 84, borderRadius: t.radius.md, backgroundColor: t.colors.surfaceTertiary },
   topInfo: { flex: 1, gap: 3 },
   statusRow: { flexDirection: "row", alignItems: "center", gap: 5 },
   status: { fontFamily: fonts.bodyBold, fontSize: 12, color: t.colors.success },
@@ -142,10 +142,12 @@ const useStyles = makeStyles((t) => ({
   dashRow: { flex: 1, flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 8 },
   dash: { width: 6, height: 1.5, backgroundColor: t.colors.borderStrong },
   bottom: { flexDirection: "row", alignItems: "center", padding: 16, gap: 14 },
-  seatBlock: { flex: 1, flexDirection: "row", flexWrap: "wrap", gap: 18 },
+  seatBlock: { flex: 1, gap: 14 },
   seatItem: { gap: 2 },
   seatLabel: { fontFamily: fonts.bodyMedium, fontSize: 10, letterSpacing: 0.5, color: t.colors.muted },
-  seatValue: { fontFamily: fonts.headingBold, fontSize: 22, color: t.colors.onSurface },
-  qrBox: { padding: 8, borderRadius: t.radius.md, borderWidth: 1, borderColor: t.colors.border, backgroundColor: t.colors.surface },
+  seatValue: { fontFamily: fonts.headingBold, fontSize: 18, color: t.colors.onSurface },
+  seatValueSm: { fontFamily: fonts.headingSemibold, fontSize: 14, color: t.colors.onSurface },
+  qrBox: { padding: 8, borderRadius: t.radius.md, borderWidth: 1, borderColor: t.colors.border, backgroundColor: "#FFFFFF" },
+  qr: { width: 88, height: 88 },
   idText: { fontFamily: fonts.bodyMedium, fontSize: 10, letterSpacing: 0.5, color: t.colors.muted, paddingHorizontal: 16, paddingBottom: 12 },
 }));

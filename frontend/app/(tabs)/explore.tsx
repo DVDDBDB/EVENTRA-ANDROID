@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import { MagnifyingGlass, X, Sparkle, CaretRight } from "phosphor-react-native";
 import { api } from "@/src/api/client";
-import { vexaEventToItem } from "@/src/api/adapters";
+import { vexaEventToItem, genresToCategories } from "@/src/api/adapters";
 import { EventItem } from "@/src/types";
 import EventCard from "@/src/components/EventCard";
 import CategoryChips from "@/src/components/CategoryChips";
@@ -29,14 +29,14 @@ export default function Explore() {
 
   const { data: catData } = useQuery({
     queryKey: ["categories"],
-    queryFn: () => api.get<{ categories: string[] }>("/categories"),
+    queryFn: async () => genresToCategories(await api.get<any[]>("/genres")),
   });
 
   const eventsQuery = useQuery({
     queryKey: ["events", category, debounced],
     queryFn: async () => {
       const params = new URLSearchParams();
-      if (category !== "All") params.append("category", category);
+      if (category !== "All") params.append("genre", category);
       if (debounced) params.append("q", debounced);
       const qs = params.toString();
       const res = await api.get<{ events: any[] }>(`/events${qs ? `?${qs}` : ""}`);
@@ -98,7 +98,7 @@ export default function Explore() {
         </View>
       </View>
 
-      <CategoryChips categories={catData?.categories ?? []} selected={category} onSelect={setCategory} />
+      <CategoryChips categories={catData ?? []} selected={category} onSelect={setCategory} />
 
       {eventsQuery.isLoading ? (
         <LoadingView label="Loading events" />

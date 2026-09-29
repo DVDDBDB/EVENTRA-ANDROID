@@ -14,7 +14,7 @@ import {
   Check,
 } from "phosphor-react-native";
 import { api } from "@/src/api/client";
-import { vexaEventToItem } from "@/src/api/adapters";
+import { vexaEventToItem, genresToCategories, citiesToNames } from "@/src/api/adapters";
 import BrandMark from "@/src/components/BrandMark";
 import { EventItem } from "@/src/types";
 import { formatDayMonth, formatPrice } from "@/src/format";
@@ -34,11 +34,11 @@ export default function Home() {
 
   const { data: catData } = useQuery({
     queryKey: ["categories"],
-    queryFn: () => api.get<{ categories: string[] }>("/categories"),
+    queryFn: async () => genresToCategories(await api.get<any[]>("/genres")),
   });
   const { data: cityData } = useQuery({
     queryKey: ["cities"],
-    queryFn: () => api.get<{ cities: string[] }>("/cities"),
+    queryFn: async () => citiesToNames(await api.get<any[]>("/cities")),
   });
 
   const eventsQuery = useQuery({
@@ -46,7 +46,7 @@ export default function Home() {
     queryFn: async () => {
       const p = new URLSearchParams();
       if (city !== "All") p.append("city", city);
-      if (category !== "All") p.append("category", category);
+      if (category !== "All") p.append("genre", category);
       const qs = p.toString();
       const res = await api.get<{ events: any[] }>(`/events${qs ? `?${qs}` : ""}`);
       return { events: (res.events ?? []).map(vexaEventToItem) };
@@ -61,7 +61,7 @@ export default function Home() {
   const hero = events.find((e) => e.featured) ?? events[0];
   const picks = events.filter((e) => e.event_id !== hero?.event_id).slice(0, 6);
 
-  const cityOptions = ["All", ...(cityData?.cities ?? [])];
+  const cityOptions = ["All", ...(cityData ?? [])];
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
@@ -89,7 +89,7 @@ export default function Home() {
         </Pressable>
 
         {/* Categories */}
-        <CategoryChips categories={catData?.categories ?? []} selected={category} onSelect={setCategory} />
+        <CategoryChips categories={catData ?? []} selected={category} onSelect={setCategory} />
 
         {/* Headline */}
         <View style={styles.headlineBlock}>

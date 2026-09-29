@@ -133,4 +133,28 @@ Note: The referenced "Oauth Integration 11" backend/database was NOT present in 
 - Email register+verify + mobile OTP + email login all wired to eventvexa; verified server-side.
 - Created + email-verified eventvexa accounts: demo@eventvexa.app/EventVexa@2026 (Play reviewer), mobiletest@eventvexa.app/Test@1234.
 - Added /api/health readiness endpoint to THIS project's backend (server.py) → {status, checks:{database,object_storage,razorpay}, timestamp}. Verified 200.
-- BLOCKER (still): CORS. Browser fetch from preview origin returns "Failed to fetch". API responses include access-control-allow-credentials:true + allow-methods/headers but NO access-control-allow-origin for https://ticker-phone-app.preview.emergentagent.com, and OPTIONS preflight returns 400. Fix needed on eventvexa: add that exact origin to allow_origins (can't use * with credentials) and make OPTIONS return 200/204 with ACAO. Until then, in-app (web) E2E can't be verified; native build has no CORS.
+- BLOCKER (still): CORS. Browser fetch from preview origin returns "Failed to fetch".
+
+### Phase 2 consumer migration + organizer tools (2026-06)
+- Consumer screens fully migrated to eventvexa.com schema:
+  - Booking (`booking/[id].tsx`): real occurrences + ticket categories with steppers, live server quote via `POST /bookings/quote` (subtotal/discount/convenience_fee/gst/total + earn points), coupon apply, "use reward points" toggle. Checkout: `POST /payments/order` → free/instant `POST /bookings` OR Razorpay checkout → `POST /bookings {...payload, razorpay_*}`. Navigates to `/confirmation/{booking.id}`.
+  - Tickets wallet (`(tabs)/tickets.tsx`): `GET /tickets`; renders server QR PNG (`ticket.qr` data-uri) via <Image>, code, category, holder.
+  - Confirmation (`confirmation/[id].tsx`): `GET /bookings/{id}`; booking summary + first ticket QR + save/share.
+  - Payments (`payments.tsx`): derived from `GET /bookings` (total spent, method Razorpay/Free/Card, status).
+  - Favorites/Saved (`useFavorites`): `GET /me/likes` + toggle `POST /events/{id}/like`.
+  - Home/Explore: categories via `GET /genres` (mapped), cities via `GET /cities` (array of {id,name}), event filter param is `genre` (not category) + `q`/`city`.
+  - Profile edit (`profile/edit.tsx`): name only → `PUT /account/profile {first_name,last_name}`. (eventvexa exposes no avatar upload / city field / interests API, so photo+city+interests+AI recommendations were removed to avoid dead controls.) Dashboard stat "Rewards points" from `rewards_balance`.
+  - AuthContext: `updateProfile` → PUT /account/profile; mapUser adds first/last name + rewards_balance; removed uploadAvatar/updateInterests.
+- Organizer tools added:
+  - Create event (`organizer/create.tsx`): POST /organizer/events (draft) → PUT details (occurrence + ticket category, genre/city pickers, free toggle) → submit-review → publish. Verified end-to-end via curl.
+  - Coupons (`organizer/coupons/[id].tsx`): list `GET /organizer/events/{id}/coupons`, create `POST .../coupons` ({code,discount_type,value,usage_limit...}), delete via `DELETE /organizer/coupons/{couponId}` (fetch, since client has get/post/put only).
+  - Check-in (`organizer/checkin/[id].tsx`): `GET /organizer/events/{id}/checkin-info` → shows check-in code + PIN + checkpoints (share with gate staff; full scanner is separate native feature).
+  - Events list gained a Create button + per-event Coupons/Check-in actions; dashboard gained a Create link.
+- NOTE: `/categories` and `/recommendations` do NOT exist on eventvexa (use /genres). Legacy `assistant.tsx` AI chat still hits old paths (not migrated; out of scope).
+
+### Phase 1 VERIFIED (2026-06 final) — iteration_7 PASS
+
+- CORS fixed by client; browser fetch to eventvexa.com now 200 (events, login, me, organizer/*).
+- testing_agent 6/6 GREEN: customer email login → tabs with real events; organizer login → role-gated /organizer dashboard (Events=12, Tickets sold=6912, Fill rate=40%), My events (12), Attendees (real names); logout; Google button initiates flow (native completion only on device build); no CORS errors.
+- Fixed dashboard revenue "₹0" display (was showing "Free"). Provided accounts stored in test_credentials.md.
+- Google native sign-in completes only on a real device / APK build (not Expo Go / web preview) — backend id_token path verified. API responses include access-control-allow-credentials:true + allow-methods/headers but NO access-control-allow-origin for https://ticker-phone-app.preview.emergentagent.com, and OPTIONS preflight returns 400. Fix needed on eventvexa: add that exact origin to allow_origins (can't use * with credentials) and make OPTIONS return 200/204 with ACAO. Until then, in-app (web) E2E can't be verified; native build has no CORS.

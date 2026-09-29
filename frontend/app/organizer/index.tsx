@@ -6,7 +6,6 @@ import { useQuery } from "@tanstack/react-query";
 import { CalendarBlank, Users, Ticket, CurrencyInr, SignOut, CaretRight, ChartLineUp } from "phosphor-react-native";
 import { api } from "@/src/api/client";
 import { useAuth } from "@/src/context/AuthContext";
-import { formatPrice } from "@/src/format";
 import { LoadingView, ErrorView } from "@/src/components/StateViews";
 import { makeStyles, fonts, colors } from "@/src/theme";
 
@@ -29,14 +28,19 @@ export default function OrganizerDashboard() {
   });
 
   const d = q.data ?? {};
+  const a = d.analytics ?? d;
   const stats = [
-    { label: "Events", value: String(pick(d, ["events", "total_events", "event_count"], 0)), icon: CalendarBlank },
-    { label: "Tickets sold", value: String(pick(d, ["tickets_sold", "sold", "total_tickets"], 0)), icon: Ticket },
-    { label: "Attendees", value: String(pick(d, ["attendees", "total_attendees", "attendee_count"], 0)), icon: Users },
+    { label: "Events", value: String(pick(a, ["events", "total_events", "event_count"], 0)), icon: CalendarBlank },
+    { label: "Tickets sold", value: String(pick(a, ["sold", "tickets_sold", "total_tickets"], 0)), icon: Ticket },
     {
       label: "Revenue",
-      value: formatPrice(Number(pick(d, ["revenue", "total_revenue", "gross_revenue"], 0)) || 0),
+      value: "₹" + (Number(pick(a, ["revenue", "total_revenue", "gross_revenue"], 0)) || 0).toLocaleString("en-IN"),
       icon: CurrencyInr,
+    },
+    {
+      label: "Fill rate",
+      value: a.capacity_pct != null ? `${Math.round(Number(a.capacity_pct))}%` : String(pick(a, ["capacity"], 0)),
+      icon: Users,
     },
   ];
 
@@ -87,15 +91,19 @@ export default function OrganizerDashboard() {
             <View style={[styles.linkIcon, { backgroundColor: colors.accent }]}><Users size={22} color={colors.onBrand} weight="fill" /></View>
             <View style={{ flex: 1 }}>
               <Text style={styles.linkTitle}>Attendees</Text>
-              <Text style={styles.linkSub}>See who's coming to your events</Text>
+              <Text style={styles.linkSub}>See everyone coming to your events</Text>
             </View>
             <CaretRight size={18} color={colors.muted} weight="bold" />
           </Pressable>
 
-          <View style={styles.noteCard}>
-            <ChartLineUp size={18} color={colors.brand} weight="bold" />
-            <Text style={styles.noteText}>Full event creation & analytics tools are coming to mobile next.</Text>
-          </View>
+          <Pressable testID="go-create" style={styles.linkCard} onPress={() => router.push("/organizer/create")}>
+            <View style={[styles.linkIcon, { backgroundColor: colors.brand }]}><ChartLineUp size={22} color={colors.onBrand} weight="fill" /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.linkTitle}>Create event</Text>
+              <Text style={styles.linkSub}>Publish a new event in minutes</Text>
+            </View>
+            <CaretRight size={18} color={colors.muted} weight="bold" />
+          </Pressable>
         </ScrollView>
       )}
     </View>

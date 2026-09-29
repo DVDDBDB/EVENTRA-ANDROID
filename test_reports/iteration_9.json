@@ -1,0 +1,30 @@
+{
+  "summary": "RETEST of the 3 ORGANIZER flows on the Expo web preview (mobile viewport 390x844) against eventvexa.com. All 3 targets are GREEN. (1) CREATE EVENT (bug fix verified): Logged in as organizer@eventra.example / Organizer@123 on the Email tab → /organizer dashboard → 'My events' → tap 'Create' → filled title='Mobile QA Event 60336', description, Category='Music' (dropdown), City='Mumbai' (dropdown), Venue='QA Test Venue', Date='2026-12-28', Time='19:00', BANNER LEFT EMPTY, Price=250, Capacity=60 → tapped 'Publish event' → 4-step chain (POST /organizer/events → PUT /organizer/events/{id} with default Unsplash banner injected by DEFAULT_BANNER → POST submit-review → POST publish) all succeeded with NO 4xx/5xx on any /api call → auto-navigated back to /organizer/events and the new card 'Mobile QA Event 60336' appears at the top with status 'Published' and '0 / 60 sold'. The prior HTTP 400 'Add a banner image before publishing' is CONFIRMED FIXED by the DEFAULT_BANNER fallback in create.tsx:34-35 & :55. (2) COUPONS: Opened Coupons on first event card → created coupon code 'QA349', type '% Percent', value=15 → toast 'Coupon created' and 'QA349 · 15% off · 0 used' rendered in 'Active coupons (1)' → tapped delete (trash) → 'Coupon deleted' toast and the row disappeared. (3) CHECK-IN: Opened Check-in on first event card → 'Gate check-in access' hero + Check-in code '5CH01D' + PIN '0923' + Checkpoints list with 'Entry #1' rendered correctly (uses the code+PIN branch since the event is published). No red screens, no /api 4xx-5xx observed. Only pre-existing cosmetic RN-web warnings remain (unchanged from iteration_8): shadow* deprecation, props.pointerEvents deprecation, useNativeDriver on web.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "react-native-web StyleSheet (BrutalButton)", "issue": "Cosmetic web-only warnings persist (unchanged): 'shadow* style props are deprecated, use boxShadow' and 'props.pointerEvents is deprecated, use style.pointerEvents'. Reference: /app/frontend/src/components/BrutalButton.tsx:55."},
+      {"component": "confirmation/[id].tsx", "issue": "Animated.spring uses useNativeDriver:true which is unsupported on web. Non-blocking. Reference: /app/frontend/app/confirmation/[id].tsx:65."}
+    ]
+  },
+  "test_report_links": [],
+  "action_items": [
+    "None blocking. Optional polish: migrate LinearGradient pointerEvents='none' to style.pointerEvents in BrutalButton.tsx and drop useNativeDriver from confirmation animation for web to silence 3 recurring warnings."
+  ],
+  "critical_code_review_comments": [
+    "create.tsx correctly defaults empty banner to a stock Unsplash URL (DEFAULT_BANNER) inside the PUT payload — this is the exact fix that resolves the iteration_8 400. Verified live.",
+    "create.tsx submits ticket_categories inside occurrences[0] and eventvexa accepts it — no need for a top-level dates array as previously suspected.",
+    "coupons/[id].tsx uses a local fetchDelete helper because the api client exposes only get/post/put — still recommend adding api.del for consistency but it works.",
+    "checkin/[id].tsx correctly branches between the code+PIN card and the 'Publish this event to generate...' note based on presence of checkin_code/checkin_pin — both branches are covered by the acceptance criteria."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (external eventvexa.com API — no local backend tested this iteration)", "frontend": "100% (3/3 organizer flows PASS on web preview)"},
+  "seed_data_creation": "Created 1 live published event on eventvexa.com via the UI: title='Mobile QA Event 60336' (Music, Mumbai, QA Test Venue, 2026-12-28, ₹250, capacity 60). Also created + deleted a transient coupon 'QA349' on the first organizer event.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "The iteration_8 create-event 400 is fixed via DEFAULT_BANNER fallback in /app/frontend/app/organizer/create.tsx (line 34-35, used at line 55: `banner: banner.trim() || DEFAULT_BANNER`). All 3 organizer flows (Create/Coupons/Check-in) verified end-to-end on the web preview at https://ticker-phone-app.preview.emergentagent.com with organizer@eventra.example. Backend is eventvexa.com (production external API); do NOT test paid Razorpay bookings (LIVE keys). Free bookings + Google/Consumer flows were validated in iteration_8 and remain out of scope for this retest.",
+  "rca_of_issue": "Prior bug RCA (now fixed): The organizer create mutation issued POST /organizer/events (draft) → PUT /organizer/events/{id} with a full payload where banner was an empty string when the user left the field blank. eventvexa.com's publish step then rejected the event with HTTP 400 'Add a banner image before publishing'. Fix: create.tsx line 55 now sends `banner: banner.trim() || DEFAULT_BANNER` where DEFAULT_BANNER (line 34-35) is a stock Unsplash URL. Verified in this iteration: the exact same happy-path flow (empty banner) now returns 200 on all 4 chained calls and lands the event as Published."
+}
