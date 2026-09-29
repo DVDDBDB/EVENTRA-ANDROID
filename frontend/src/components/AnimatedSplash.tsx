@@ -17,7 +17,7 @@ const useNative = Platform.OS !== "web";
  * subtle event-ticket / music-note silhouettes float in the corners, and the
  * whole white screen fades out (500ms) to reveal the dark indigo login below.
  */
-export default function AnimatedSplash({ onFinish }: { onFinish: () => void }) {
+export default function AnimatedSplash({ onFinish, mode = "full" }: { onFinish: () => void; mode?: "full" | "short" }) {
   const iconOpacity = useRef(new Animated.Value(0)).current;
   const iconScale = useRef(new Animated.Value(0.8)).current;
   const textOpacity = useRef(new Animated.Value(0)).current;
@@ -25,24 +25,27 @@ export default function AnimatedSplash({ onFinish }: { onFinish: () => void }) {
   const screenOpacity = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
+    const short = mode === "short";
     Animated.sequence([
       // 1) Icon fades in + scales 0.8 → 1
       Animated.parallel([
-        Animated.timing(iconOpacity, { toValue: 1, duration: 500, easing: Easing.out(Easing.cubic), useNativeDriver: useNative }),
-        Animated.spring(iconScale, { toValue: 1, friction: 6, tension: 60, useNativeDriver: useNative }),
+        Animated.timing(iconOpacity, { toValue: 1, duration: short ? 220 : 500, easing: Easing.out(Easing.cubic), useNativeDriver: useNative }),
+        short
+          ? Animated.timing(iconScale, { toValue: 1, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: useNative })
+          : Animated.spring(iconScale, { toValue: 1, friction: 6, tension: 60, useNativeDriver: useNative }),
       ]),
       // 2) Wordmark slides up from under the icon
       Animated.parallel([
-        Animated.timing(textOpacity, { toValue: 1, duration: 420, easing: Easing.out(Easing.cubic), useNativeDriver: useNative }),
-        Animated.timing(textY, { toValue: 0, duration: 460, easing: Easing.out(Easing.cubic), useNativeDriver: useNative }),
+        Animated.timing(textOpacity, { toValue: 1, duration: short ? 200 : 420, easing: Easing.out(Easing.cubic), useNativeDriver: useNative }),
+        Animated.timing(textY, { toValue: 0, duration: short ? 200 : 460, easing: Easing.out(Easing.cubic), useNativeDriver: useNative }),
       ]),
       // 3) Hold, then fade the whole white screen out
-      Animated.delay(550),
-      Animated.timing(screenOpacity, { toValue: 0, duration: 500, easing: Easing.inOut(Easing.ease), useNativeDriver: useNative }),
+      Animated.delay(short ? 120 : 550),
+      Animated.timing(screenOpacity, { toValue: 0, duration: short ? 320 : 500, easing: Easing.inOut(Easing.ease), useNativeDriver: useNative }),
     ]).start(({ finished }) => {
       if (finished) onFinish();
     });
-  }, [iconOpacity, iconScale, textOpacity, textY, screenOpacity, onFinish]);
+  }, [iconOpacity, iconScale, textOpacity, textY, screenOpacity, onFinish, mode]);
 
   return (
     <Animated.View style={[StyleSheet.absoluteFill, styles.root, { opacity: screenOpacity }]} pointerEvents="none">

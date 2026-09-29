@@ -11,6 +11,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider, useAuth } from "@/src/context/AuthContext";
 import { ToastProvider } from "@/src/components/Toast";
 import AnimatedSplash from "@/src/components/AnimatedSplash";
+import { storage } from "@/src/utils/storage";
 import { colors, fonts } from "@/src/theme";
 
 LogBox.ignoreAllLogs(true);
@@ -72,6 +73,8 @@ function AuthGate() {
 
 export default function RootLayout() {
   const [splashDone, setSplashDone] = useState(false);
+  // Full intro only on the first launch each day; shorter replay for repeat opens.
+  const [splashMode, setSplashMode] = useState<"full" | "short" | null>(null);
   const [fontsLoaded] = useFonts({
     "ClashDisplay-Regular": require("../assets/fonts/ClashDisplay-Regular.ttf"),
     "ClashDisplay-Medium": require("../assets/fonts/ClashDisplay-Medium.ttf"),
@@ -88,8 +91,18 @@ export default function RootLayout() {
   });
 
   useEffect(() => {
-    if (fontsLoaded) SplashScreen.hideAsync().catch(() => {});
+    if (!fontsLoaded) return;
+    (async () => {
+      const today = new Date().toISOString().slice(0, 10);
+      const last = await storage.getItem<string>("ev_splash_day", "");
+      setSplashMode(last === today ? "short" : "full");
+      if (last !== today) storage.setItem("ev_splash_day", today);
+    })();
   }, [fontsLoaded]);
+
+  useEffect(() => {
+    if (fontsLoaded && splashMode !== null) SplashScreen.hideAsync().catch(() => {});
+  }, [fontsLoaded, splashMode]);
 
   if (!fontsLoaded) {
     return <View style={{ flex: 1, backgroundColor: "#FFFFFF" }} />;
@@ -104,7 +117,9 @@ export default function RootLayout() {
               <ToastProvider>
                 <StatusBar style="dark" />
                 <AuthGate />
-                {!splashDone && <AnimatedSplash onFinish={() => setSplashDone(true)} />}
+                {splashMode !== null && !splashDone && (
+                  <AnimatedSplash mode={splashMode} onFinish={() => setSplashDone(true)} />
+                )}
               </ToastProvider>
             </AuthProvider>
           </QueryClientProvider>

@@ -157,7 +157,7 @@ Note: The referenced "Oauth Integration 11" backend/database was NOT present in 
 - Wallet Event Reminders (`(tabs)/tickets.tsx`): per-ticket badge from show_date/time — "In X days" / "In Xh" / "Starting soon" (<3h, filled) / "Ended".
 - Wallet Ticket Share: "Send to a friend" opens a modal rendering the ticket (QR image + details) captured via react-native-view-shot → expo-sharing (native share sheet / web PNG download). No new deps.
 - Organizer Coupon Share (`organizer/coupons/[id].tsx`): ShareNetwork button per coupon → RN Share.share with code + discount message (WhatsApp/any). Web no-ops silently.
-- AI Concierge (`assistant.tsx`): reconnected to eventvexa `POST /ai/customer/find {query, city}` → renders reply + real event cards (mapped via vexaEventToItem), tappable to event detail. (Replaced the old local `/ai/chat`.)
+- Splash-on-return: full intro plays only on the first launch each day; repeat opens the same day get a shortened ~0.7s replay. Gated via AsyncStorage key `ev_splash_day` (YYYY-MM-DD) read in `app/_layout.tsx`; `AnimatedSplash` takes a `mode="full"|"short"` prop. Native splash is held until fonts + mode are resolved to avoid a flash.
 
 
 
