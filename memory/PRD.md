@@ -152,7 +152,14 @@ Note: The referenced "Oauth Integration 11" backend/database was NOT present in 
   - Events list gained a Create button + per-event Coupons/Check-in actions; dashboard gained a Create link.
 - NOTE: `/categories` and `/recommendations` do NOT exist on eventvexa (use /genres). Legacy `assistant.tsx` AI chat still hits old paths (not migrated; out of scope).
 
-### Phase 1 VERIFIED (2026-06 final) — iteration_7 PASS
+### Branded animated splash + wallet/organizer/AI enhancements (2026-06) — iteration_10 PASS
+- Animated launch splash (`src/components/AnimatedSplash.tsx`, mounted in `app/_layout.tsx` over AuthGate; native splash held via expo-splash-screen preventAutoHide→hide on fontsLoaded): white screen with EV icon fade-in + scale 0.8→1, "EventVexa" wordmark slide-up, subtle light-grey Ticket + MusicNotes corner silhouettes (~6% opacity), bottom tagline "THE APEX OF EVENT DISCOVERY" (Satoshi, letter-spaced), then 500ms fade-out revealing the dark indigo login. Static native splash set to contain + imageWidth 200 for generous horizontal padding (app.json).
+- Wallet Event Reminders (`(tabs)/tickets.tsx`): per-ticket badge from show_date/time — "In X days" / "In Xh" / "Starting soon" (<3h, filled) / "Ended".
+- Wallet Ticket Share: "Send to a friend" opens a modal rendering the ticket (QR image + details) captured via react-native-view-shot → expo-sharing (native share sheet / web PNG download). No new deps.
+- Organizer Coupon Share (`organizer/coupons/[id].tsx`): ShareNetwork button per coupon → RN Share.share with code + discount message (WhatsApp/any). Web no-ops silently.
+- AI Concierge (`assistant.tsx`): reconnected to eventvexa `POST /ai/customer/find {query, city}` → renders reply + real event cards (mapped via vexaEventToItem), tappable to event detail. (Replaced the old local `/ai/chat`.)
+
+
 
 - CORS fixed by client; browser fetch to eventvexa.com now 200 (events, login, me, organizer/*).
 - testing_agent 6/6 GREEN: customer email login → tabs with real events; organizer login → role-gated /organizer dashboard (Events=12, Tickets sold=6912, Fill rate=40%), My events (12), Attendees (real names); logout; Google button initiates flow (native completion only on device build); no CORS errors.

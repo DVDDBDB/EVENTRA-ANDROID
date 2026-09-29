@@ -1,10 +1,10 @@
 import React, { useState } from "react";
-import { View, Text, Pressable, TextInput, FlatList, ActivityIndicator } from "react-native";
+import { View, Text, Pressable, TextInput, FlatList, ActivityIndicator, Share } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Trash, Tag, Plus } from "phosphor-react-native";
+import { ArrowLeft, Trash, Tag, Plus, ShareNetwork } from "phosphor-react-native";
 import { api, ApiError } from "@/src/api/client";
 import { useToast } from "@/src/components/Toast";
 import { LoadingView, ErrorView } from "@/src/components/StateViews";
@@ -72,6 +72,13 @@ export default function OrganizerCoupons() {
   });
 
   const canCreate = code.trim().length >= 3 && Number(value) > 0;
+
+  const shareCoupon = (c: Coupon) => {
+    const discount = c.discount_type === "percent" ? `${c.value}% off` : `₹${c.value} off`;
+    Share.share({
+      message: `🎟️ Use code ${c.code} for ${discount} on your EventVexa booking! Grab your tickets now.`,
+    }).catch(() => {});
+  };
 
   return (
     <View style={styles.root}>
@@ -165,6 +172,9 @@ export default function OrganizerCoupons() {
                     {c.usage_limit ? ` · ${c.used_count}/${c.usage_limit} used` : ` · ${c.used_count} used`}
                   </Text>
                 </View>
+                <Pressable testID={`share-${c.code}`} onPress={() => shareCoupon(c)} hitSlop={8} style={styles.shareBtn}>
+                  <ShareNetwork size={18} color={colors.brand} weight="bold" />
+                </Pressable>
                 <Pressable testID={`delete-${c.code}`} onPress={() => remove.mutate(c.id)} hitSlop={8} style={styles.delBtn}>
                   <Trash size={18} color={colors.brand} weight="bold" />
                 </Pressable>
@@ -213,4 +223,5 @@ const useStyles = makeStyles((t) => ({
   couponCode: { fontFamily: fonts.headingBold, fontSize: 16, color: t.colors.onSurface, letterSpacing: 0.5 },
   couponMeta: { fontFamily: fonts.bodyMedium, fontSize: 12, color: t.colors.muted, marginTop: 2 },
   delBtn: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: t.colors.brandSoft },
+  shareBtn: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: t.colors.brandSoft, marginRight: 8 },
 }));

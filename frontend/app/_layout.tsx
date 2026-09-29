@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { View, ActivityIndicator, LogBox, Text } from "react-native";
 import { Stack, useRouter, useSegments } from "expo-router";
 import { useFonts } from "expo-font";
@@ -6,12 +6,15 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { StatusBar } from "expo-status-bar";
+import * as SplashScreen from "expo-splash-screen";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider, useAuth } from "@/src/context/AuthContext";
 import { ToastProvider } from "@/src/components/Toast";
+import AnimatedSplash from "@/src/components/AnimatedSplash";
 import { colors, fonts } from "@/src/theme";
 
 LogBox.ignoreAllLogs(true);
+SplashScreen.preventAutoHideAsync().catch(() => {});
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 30000 } },
@@ -68,6 +71,7 @@ function AuthGate() {
 }
 
 export default function RootLayout() {
+  const [splashDone, setSplashDone] = useState(false);
   const [fontsLoaded] = useFonts({
     "ClashDisplay-Regular": require("../assets/fonts/ClashDisplay-Regular.ttf"),
     "ClashDisplay-Medium": require("../assets/fonts/ClashDisplay-Medium.ttf"),
@@ -83,12 +87,12 @@ export default function RootLayout() {
     "Fraunces-Bold": require("../assets/fonts/Fraunces-700.ttf"),
   });
 
+  useEffect(() => {
+    if (fontsLoaded) SplashScreen.hideAsync().catch(() => {});
+  }, [fontsLoaded]);
+
   if (!fontsLoaded) {
-    return (
-      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.background }}>
-        <ActivityIndicator size="large" color={colors.brand} />
-      </View>
-    );
+    return <View style={{ flex: 1, backgroundColor: "#FFFFFF" }} />;
   }
 
   return (
@@ -100,6 +104,7 @@ export default function RootLayout() {
               <ToastProvider>
                 <StatusBar style="dark" />
                 <AuthGate />
+                {!splashDone && <AnimatedSplash onFinish={() => setSplashDone(true)} />}
               </ToastProvider>
             </AuthProvider>
           </QueryClientProvider>

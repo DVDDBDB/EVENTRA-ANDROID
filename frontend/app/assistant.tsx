@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { PaperPlaneRight, Sparkle, ArrowLeft } from "phosphor-react-native";
 import { api } from "@/src/api/client";
+import { vexaEventToItem } from "@/src/api/adapters";
 import { EventItem } from "@/src/types";
 import { formatShortDate, formatPriceOnwards } from "@/src/format";
 import { makeStyles, fonts, colors } from "@/src/theme";
@@ -29,19 +30,24 @@ export default function Assistant() {
       const clean = text.trim();
       if (!clean || sending) return;
       const userMsg: Msg = { id: `u${Date.now()}`, role: "user", content: clean };
-      const history = messages.map((m) => ({ role: m.role, content: m.content }));
       setMessages((prev) => [...prev, userMsg]);
       setInput("");
       setSending(true);
       setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 50);
       try {
-        const res = await api.post<{ reply: string; events: EventItem[] }>("/ai/chat", {
-          message: clean,
-          history,
+        const res = await api.post<{ reply: string; events: any[] }>("/ai/customer/find", {
+          query: clean,
+          city: null,
         });
+        const events = (res.events ?? []).map(vexaEventToItem);
         setMessages((prev) => [
           ...prev,
-          { id: `a${Date.now()}`, role: "assistant", content: res.reply, events: res.events },
+          {
+            id: `a${Date.now()}`,
+            role: "assistant",
+            content: res.reply || (events.length ? "Here are some events you might love:" : "I couldn't find a match — try another vibe or city."),
+            events,
+          },
         ]);
       } catch {
         setMessages((prev) => [
