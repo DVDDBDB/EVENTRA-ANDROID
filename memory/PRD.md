@@ -158,7 +158,7 @@ Note: The referenced "Oauth Integration 11" backend/database was NOT present in 
 - `useGoogleSignIn.web.ts` added so the web bundle never imports the native module (web button throws a friendly "use the installed app" message). Interface unchanged: `{ promptAsync, ready }`.
 - app.json: installer added the `@react-native-google-signin/google-signin` config plugin. For iOS builds it also needs `iosUrlScheme` (reversed iOS client id) — pending user's iOS client.
 - USER ACTION REQUIRED (native-only; needs a fresh build):
-  1. Google Cloud Console (same project as web client 40709551994-…): create an **Android** OAuth client with package `com.emergent.tickerphoneapp.a3laqn` + the build's signing SHA-1 (from Emergent build / Play App Signing). No android client id goes in code — its existence + SHA-1 is what enables Google. USER-PROVIDED SHA-1: `3D:8D:CF:91:6D:15:67:1D:03:35:5F:71:7F:BF:5E:8F:CE:9B:B5:91`.
+  1. Google Cloud Console (same project as web client 40709551994-…): create an **Android** OAuth client with package `com.emergent.tickerphoneapp.a3laqn` + the build's signing SHA-1 (from Emergent build / Play App Signing). No android client id goes in code — its existence + SHA-1 is what enables Google. USER-PROVIDED SHA-1: `5D:07:28:47:F4:26:19:33:EA:87:44:E2:76:43:F1:54:6B:AD:D0:0F`.
   2. (iOS) create an **iOS** OAuth client with the same bundle id; set `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` and add `iosUrlScheme` (reversed iOS client id) to the config plugin in app.json.
   3. Publish/redeploy and generate a NEW build. Cannot be tested in Expo Go / web preview.
 
