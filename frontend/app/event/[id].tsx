@@ -80,7 +80,7 @@ export default function EventDetail() {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 120 }}>
         {/* Hero */}
         <View style={styles.hero}>
-          <Image source={{ uri: event.image_url }} style={styles.heroImg} contentFit="cover" transition={200} />
+          <Image source=%7B%7B+uri%3A+event.image_url+%7C%7C+%27https%3A%2F%2Fvia.placeholder.com%2F800x400%3Ftext%3DEventVexa%27+%7D%7D style={styles.heroImg} contentFit="cover" transition={200} /> 
           <LinearGradient
             colors={["rgba(10,10,11,0.4)", "transparent", "rgba(10,10,11,0.55)"]}
             locations={[0, 0.4, 1]}
