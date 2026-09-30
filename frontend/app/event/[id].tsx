@@ -74,7 +74,7 @@ export default function EventDetail() {
   }
 
   const event = eventQuery.data.event;
-
+ if (!event) { return ( <View style={styles.root}> <ErrorView onRetry={() => eventQuery.refetch()} /> </View> ); } 
   return (
     <View style={styles.root}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 120 }}>
